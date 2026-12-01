@@ -96,6 +96,30 @@ if [ -f scripts/render.sh ]; then
   fi
 fi
 
+# --- 4b. Documentation: relative links in Markdown point to existing files/anchors -
+# GitHub-style anchor of a heading: lowercase, drop punctuation, spaces → "-".
+heading_anchor() { tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9 _-]//g; s/ /-/g'; }
+links_ok=1
+while IFS= read -r md; do
+  dir="$(dirname "$md")"
+  # Inline links ](target), skipping external URLs and mailto.
+  while IFS= read -r target; do
+    case "$target" in http*|mailto:*|"") continue ;; esac
+    path="${target%%#*}" anchor=""
+    [[ "$target" == *"#"* ]] && anchor="${target#*#}"
+    file="$md"
+    if [ -n "$path" ]; then
+      file="$dir/$path"
+      [ -e "$file" ] || { fail "$md: broken link → $target"; links_ok=0; continue; }
+    fi
+    if [ -n "$anchor" ] && [ -f "$file" ]; then
+      grep -E '^#{1,6} ' "$file" | sed -E 's/^#+ //' | heading_anchor | grep -qx -- "$anchor" \
+        || { fail "$md: missing anchor → $target"; links_ok=0; }
+    fi
+  done < <(grep -oE '\]\([^)]+\)' "$md" | sed -E 's/^\]\(//; s/\)$//; s/ .*//')
+done < <(repo_files '*.md')
+[ "$links_ok" = 1 ] && pass "Markdown links resolve ($(repo_files '*.md' | grep -c .) files)"
+
 # --- 5. Portability: nothing provider-specific in the platform layer (plan §4) -
 platform_paths=(apps bootstrap platform)
 for env_dir in clusters/*/; do platform_paths+=("$env_dir/values.yaml" "$env_dir/overrides"); done

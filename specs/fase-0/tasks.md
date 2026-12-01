@@ -99,6 +99,11 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - Requisitos, las dos capas y sus comandos (`up`, `down`, `infra-*`, `platform-*`), unseal y reinicio de la VM, URLs y credenciales (sin imprimirlas), estructura, cómo cambiar la config, cómo se sumaría un entorno nuevo (EKS: qué archivos crear) y troubleshooting (nip.io, OpenBao sellado, cambio de IP, memoria).
   - Verificar: lo revisa Juank. Se prueba en T19 siguiendo solo el README. Hecho: comandos, links y overrides de env comprobados (por ejemplo, `make up VM_MEMORY=8G` llega al script); pendiente la revisión de Juank y la prueba de T19.
 
+- [x] **T18b — Documentación por tema** (pedido de Juank: vienen más fases y el README iba a crecer)
+  - `README.md` corto y estable (qué es, requisitos, 5 comandos, mapa de la documentación). El detalle va en `docs/`: `getting-started.md`, `operations.md`, `configuration.md`, `secrets.md` y `troubleshooting.md`. Cada fase suma o amplía un documento en vez de agrandar el README. Queda listo para TechDocs (Backstage, fase 1): solo faltará un `mkdocs.yml`.
+  - `make lint` comprueba que los links relativos de todos los `.md` (archivos y anclas) existan.
+  - Verificar: los 16 temas del README anterior están en los documentos nuevos. El comando de CLI de `docs/secrets.md`, tal como está escrito, escribe un valor y llega al Secret. El lint detecta un link roto y un ancla inexistente en un archivo de prueba.
+
 - [ ] **T19 — Aceptación final** (criterios 1-12)
   - `make down` → `make up` desde cero siguiendo el README → `make verify`.
   - Verificar: criterios 1-4 y 7-8 por `verify` y la UI de Argo CD. Criterio 2 por el ciclo down/up. Criterio 9: gitleaks sobre todo el historial y CI en verde. Criterio 10: `grep` del repo sin valores sensibles. Criterio 11: lint de versiones. Criterio 12: el README alcanzó. Actualizar `plan.md` con los desvíos encontrados.
