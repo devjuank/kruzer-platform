@@ -185,6 +185,31 @@ if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
   check "it is the only ClusterSecretStore (ExternalSecrets never name a backend)" only_store
 fi
 
+# --- External Secrets end to end (T14, acceptance criterion 7) ----------------------
+# Writes a new random value to the demo path in the backend and checks that it reaches
+# the Kubernetes Secret. Values are compared by hash and never printed.
+if [ "$(values_cfg '.components.secretsDemo.enabled')" = true ] && [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
+  sha()          { shasum -a 256 | cut -d' ' -f1; }
+  es_synced()    { kubectl -n kruzer-demo get externalsecret example -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
+  demo_secret()  { kubectl -n kruzer-demo get secret example -o jsonpath='{.data.message}' | base64 -d; }
+  demo_exists()  { [ -n "$(demo_secret)" ]; }
+  demo_matches() { [ "$(demo_secret | sha)" = "$expected_sha" ]; }
+
+  echo "External Secrets end to end (OpenBao → Secret)"
+  check "ExternalSecret kruzer-demo/example synced" es_synced 12
+  check "Secret kruzer-demo/example exists" demo_exists 6
+  new_value="verify-$(openssl rand -hex 12)"
+  expected_sha="$(printf '%s' "$new_value" | sha)"
+  # Like bao_root_q, but forwards the caller's stdin after the token line.
+  bao_root_in() { { jq -r '.root_token' "$init_file"; cat; } | kubectl -n openbao exec -i openbao-0 -- sh -c "read -r BAO_TOKEN; export BAO_TOKEN; $1"; }
+  if printf '%s' "$new_value" | bao_root_in 'bao kv put -mount=secret platform/demo/example message=-' >/dev/null 2>&1; then
+    unset new_value
+    check "a new value in OpenBao reaches the Secret (≤ 2 min, compared by hash)" demo_matches 24
+  else
+    fail "could not write a new value to OpenBao"
+  fi
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"
