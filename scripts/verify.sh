@@ -121,6 +121,20 @@ if [ "$(values_cfg '.components.localPath.enabled')" = true ]; then
   check "local-path is the default StorageClass" local_path_default
 fi
 
+# --- Secrets backend: OpenBao (T10, T11) -------------------------------------------
+if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
+  # bao status exits 2 while sealed; the JSON is still valid.
+  bao_status()   { kubectl -n openbao exec openbao-0 -- bao status -format=json 2>/dev/null || true; }
+  bao_pvc()      { [ "$(kubectl -n openbao get pvc data-openbao-0 -o jsonpath='{.status.phase}')" = Bound ]; }
+  bao_running()  { [ "$(kubectl -n openbao get pod openbao-0 -o jsonpath='{.status.phase}')" = Running ]; }
+  bao_storage()  { bao_status | jq -e '.storage_type == "pebbledb"'; }
+
+  echo "Secrets backend (OpenBao)"
+  check "data volume Bound (local-path provisions)" bao_pvc
+  check "openbao-0 Running" bao_running 6
+  check "persistent storage, not dev mode (pebbledb)" bao_storage
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"

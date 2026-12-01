@@ -57,9 +57,9 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - App `local-path` (`enabled` solo en local).
   - Verificar: `local-path (default)` en `kubectl get storageclass`. App `Synced`/`Healthy`.
 
-- [ ] **T10 — OpenBao (deploy)** (§8)
+- [x] **T10 — OpenBao (deploy)** (§8)
   - `platform/openbao/values.yaml`, override local y app `openbao` (wave -2).
-  - Verificar: PVC `Bound`. Pod `Running` y `0/1 Ready` (sellado, esperado). App `Progressing`, no `Degraded`.
+  - Verificar: PVC `Bound`. Pod `Running` y `0/1 Ready` (sellado, esperado). App `Progressing`, no `Degraded`. Hecho: `make verify` queda en ✘ solo en "todas las apps Healthy" hasta el unseal de T11 (esperado).
 
 - [ ] **T11 — Init, unseal y configuración de OpenBao** (§8, D4, D5)
   - `scripts/openbao-init.sh`, policy en Git, paso en `platform-up` y target `unseal`.
