@@ -75,7 +75,7 @@ step_argocd() {
   log "Installing Argo CD (chart $chart $version)"
   kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   helm template argocd "$chart" --repo "$repo" --version "$version" --namespace argocd \
-      -f "$REPO_ROOT/platform/argocd/values.yaml" "${override[@]}" \
+      -f "$REPO_ROOT/platform/argocd/values.yaml" ${override[@]+"${override[@]}"} \
       --set "global.domain=argocd.$DOMAIN" \
     | kubectl apply --server-side --force-conflicts -n argocd -f - >/dev/null
   kubectl -n argocd rollout status deploy/argocd-server --timeout=300s >/dev/null
