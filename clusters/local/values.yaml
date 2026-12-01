@@ -1,0 +1,46 @@
+# Platform layer config for the "local" environment.
+# Read by bootstrap/ and by Argo CD as the values of the root app (apps/ chart).
+# domain and ingressIP are NOT here: they come from the infra contract
+# (~/.kruzer/<env>/cluster.yaml) and the bootstrap injects them (plan §1, D2).
+env: local
+
+repo:
+  url: git@github.com:devjuank/kruzer-platform.git   # the only place the repo owner appears
+  revision: main
+
+components:
+  argocd:
+    enabled: true
+    repo: https://argoproj.github.io/argo-helm
+    chart: argo-cd
+    version: 10.20.2   # Argo CD v3.6.3
+  traefik:
+    enabled: true
+    repo: https://traefik.github.io/charts
+    chart: traefik
+    version: 42.4.3
+  localPath:
+    enabled: true
+    repo: https://github.com/rancher/local-path-provisioner.git
+    path: deploy/chart/local-path-provisioner
+    version: v0.0.37
+  openbao:
+    enabled: true
+    repo: https://openbao.github.io/openbao-helm
+    chart: openbao
+    version: 0.30.8   # OpenBao v2.7.3
+  externalSecrets:
+    enabled: true
+    repo: https://charts.external-secrets.io
+    chart: external-secrets
+    version: 2.15.0
+  secretStores:
+    enabled: true
+    backend: openbao   # future EKS: aws-secrets-manager
+  monitoring:
+    enabled: true
+    repo: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    version: 94.3.0
+  secretsDemo:
+    enabled: true

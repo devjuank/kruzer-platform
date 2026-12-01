@@ -14,7 +14,7 @@ Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
   - `.gitignore`, `.gitleaks.toml`, `.githooks/pre-commit` (se activa con `git config core.hooksPath .githooks`; desde T2, con `make hooks`). Primer commit con `CLAUDE.md`, `docs/` y `specs/`.
   - Verificar: `git check-ignore` confirma que se ignoran `kubeconfig`, `.env`, `x.pem`, `x.key`, `x.tfstate` y `.DS_Store`. `gitleaks git` → sin hallazgos. Un commit de prueba con un secret falso es bloqueado por el hook (se descarta).
 
-- [ ] **T2 — Config por entorno y esqueleto del Makefile** (§1, §5, §6)
+- [x] **T2 — Config por entorno y esqueleto del Makefile** (§1, §5, §6)
   - `clusters/local/infra.yaml`, `clusters/local/values.yaml`, `scripts/lib.sh` y Makefile con `help`, `check-tools`, `hooks`, `config` y el despacho por `ENV` a `infra/<provider>/`.
   - Verificar: `make help` lista los targets. `make config ENV=local` muestra la config resuelta. `make infra-up ENV=eks` falla con "proveedor no implementado". `make check-tools` pasa o dice qué falta.
 

@@ -1,0 +1,14 @@
+# Infra layer config for the "local" environment. Read only by infra/<provider>/.
+# Values can be overridden per run with env vars (e.g. make infra-up VM_MEMORY=8G).
+provider: rke2-local
+
+vm:
+  name: kruzer
+  image: "24.04"   # Ubuntu LTS (arm64 on Apple Silicon)
+  cpus: 4
+  memory: 10G      # host has 16 GB in total (plan D1)
+  disk: 80G
+
+rke2:
+  version: v1.36.6+rke2r2   # Kubernetes minor must be supported by EKS (plan §3, checked in T4)
+  cni: canal                # pending decision D9 (canal | cilium)
