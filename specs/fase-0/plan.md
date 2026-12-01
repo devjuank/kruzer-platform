@@ -301,3 +301,43 @@ Los criterios 5 y 6 se verifican a mano una vez, con un commit real.
 - **Traefik upstream en RKE2**: hay que confirmar que el Traefik incluido queda bien desactivado y que el hostPort no choca con nada (T5/T8).
 - **Memoria**: 10 GB alcanzan para la fase 0; las siguientes aprietan al host (D1).
 - **Cambio de IP de la VM**: el certificado de la API quedó con la IP anterior. Puede requerir `make down && make up`. Queda en el troubleshooting.
+
+---
+
+## 14. Resultado de la implementación: desvíos y hallazgos
+
+La fase 0 quedó implementada y aceptada (T19, 2026-12-01). Este registro junta lo que cambió respecto del plan y lo que se aprendió al implementar.
+
+**Desvíos del plan:**
+
+| Tema | Plan | Implementado | Por qué |
+|---|---|---|---|
+| Storage de OpenBao | raft | pebbledb (default del chart 0.30.8) | OpenBao solo corre en local, así que el argumento de HA no aplica (§8) |
+| `make verify`, `make up`, `make down` | T16-T17 | desde T8, y crecen por tarea | Pedido de Juank: checks repetibles y CI en verde en cada tarea |
+| Documentación | un README | README corto + `docs/` por tema (T18b) | Vienen más fases; queda listo para TechDocs (fase 1) |
+| Riesgos de §13 | — | kube-prometheus-stack 94.x y Traefik upstream en RKE2 funcionaron sin cambios | — |
+
+**Hallazgos de la implementación** (cada uno quedó corregido y, cuando aplica, cubierto por `verify` o `lint`):
+
+- **CI vs. macOS:** `mktemp -t` sin `XXXXXX` funciona en macOS pero no en Linux. El CI estuvo rojo 6 commits sin que se revisara. Desde entonces, el CI en verde es parte del cierre de cada tarea.
+- **bash 3.2 de macOS:** sin `mapfile`, y los arrays vacíos fallan con `set -u`.
+- **`grep -q` después de un pipe:** con `pipefail`, puede producir SIGPIPE en el comando anterior y hacer fallar un check al azar. Apareció recién en T19.
+- **RKE2 + Cilium:** el operator trae 2 réplicas y en un solo nodo una queda `Pending`. Se fijó en 1 desde el cloud-init.
+- **Reinicio de la VM:** la API tarda en responder aunque el kubeconfig ya exista; `up.sh` la espera.
+- **Charts upstream:**
+  - local-path-provisioner usaba `busybox:latest` para su pod auxiliar. `lint` ahora valida todas las imágenes renderizadas, también las embebidas en ConfigMaps.
+  - Traefik 42.x cambió la clave de access logs.
+  - Traefik 3.7 todavía no tiene `reportNodeInternalIPs`.
+- **ESO:** después de que OpenBao estuvo sellado, ESO reintenta con backoff exponencial (hasta ~16 min) e ignora el `refreshInterval`. Tras un unseal, `openbao-init.sh` fuerza el resync (`force-sync`). Además, `make up` espera a que todos los `ExternalSecret` estén sincronizados.
+- **ESO + Argo CD:** el cert-controller inyecta CAs en el webhook y en los CRDs. Se ignoran con `ignoreDifferences` y `RespectIgnoreDifferences`.
+- **Argo CD consulta Git cada ~2-3 min:** `wait-apps.sh` y `verify` esperan a que la app raíz esté en el último commit. Si no, se puede dar por bueno un estado viejo.
+- **Grafana:** usa ~500Mi al arrancar; el límite subió a 768Mi.
+- **Idempotencia estricta:** los archivos del contrato solo se reescriben si cambian, y dos `make up` seguidos no cambian nada.
+- **Transitorios de red:** la descarga de charts en el CI se reintenta.
+
+**Aceptación (T19):** `make down` → `make up` desde cero (8 min 51 s, sin pasos manuales) → `make verify` (55 ✔). La VM recibió otra IP (`.6`) y todo se ajustó solo. El detalle por criterio está en `tasks.md` (T19).
+
+**Pendientes para fases siguientes:**
+- Capacidad del host (D1): la VM ya usa ~5,5 GB de 10. Decidir el perfil liviano o la nube antes de la fase 2.
+- El root token de OpenBao se guarda en `~/.kruzer/` por comodidad local. Evaluar revocarlo después de configurar.
+- TLS, persistencia de métricas y backups siguen fuera de alcance.

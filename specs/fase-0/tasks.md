@@ -104,6 +104,24 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `make lint` comprueba que los links relativos de todos los `.md` (archivos y anclas) existan.
   - Verificar: los 16 temas del README anterior están en los documentos nuevos. El comando de CLI de `docs/secrets.md`, tal como está escrito, escribe un valor y llega al Secret. El lint detecta un link roto y un ancla inexistente en un archivo de prueba.
 
-- [ ] **T19 — Aceptación final** (criterios 1-12)
+- [x] **T19 — Aceptación final** (criterios 1-12)
   - `make down` → `make up` desde cero siguiendo el README → `make verify`.
   - Verificar: criterios 1-4 y 7-8 por `verify` y la UI de Argo CD. Criterio 2 por el ciclo down/up. Criterio 9: gitleaks sobre todo el historial y CI en verde. Criterio 10: `grep` del repo sin valores sensibles. Criterio 11: lint de versiones. Criterio 12: el README alcanzó. Actualizar `plan.md` con los desvíos encontrados.
+  - Resultado (2026-12-01):
+
+    | # | Criterio | Resultado |
+    |---|---|---|
+    | 1 | `make up` desde cero sin pasos manuales | ✔ 8 min 51 s, VM nueva con otra IP (`.6`), unseal automático |
+    | 2 | `make down` destruye y `make up` recrea | ✔ VM y material del clúster borrados (deploy key conservada), recreado completo |
+    | 3 | `make up` idempotente | ✔ snapshot antes/después de un segundo `make up`: sin diferencias |
+    | 4 | Todas las apps `Synced`/`Healthy` | ✔ 9 apps (`verify`) |
+    | 5 | Argo CD se gestiona a sí mismo | ✔ `verify` (dueño de sus recursos, sync automático); cambio real probado en T7 (132 s) |
+    | 6 | Un cambio en Git se refleja solo | ✔ `verify` (Grafana corre el valor de Git, sync automático en todas las apps); cambio real probado en T15 (197 s) |
+    | 7 | Ejemplo de External Secrets | ✔ `verify`: valor nuevo en OpenBao → Secret (comparación por hash) |
+    | 8 | Grafana por ingress, login, dashboards con datos | ✔ `verify` |
+    | 9 | gitleaks limpio y CI en verde | ✔ 37 commits sin hallazgos; CI verde en `8f5a82a` |
+    | 10 | Nada sensible en el repo | ✔ root token, unseal key, contraseñas de Grafana y Argo CD, deploy key y clave del kubeconfig: 0 coincidencias en el árbol y en todo el historial |
+    | 11 | Versiones fijadas | ✔ `lint` (fuentes y 16 imágenes renderizadas) y `verify` (imágenes en ejecución) |
+    | 12 | El README alcanza | ✔ con salvedad: se siguió solo el README (`check-tools`, `hooks`, `up`, `verify`), pero en la misma máquina, con las herramientas y `gh auth` ya configurados. Falta la prueba con otra persona o en una máquina limpia |
+
+  - Hallazgo en T19: el check de la policy de OpenBao falló al azar (`grep -q` + `pipefail` → SIGPIPE). Corregido en todos los checks; 3 corridas seguidas de `verify` con 55 ✔.
