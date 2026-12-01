@@ -95,9 +95,9 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
     - Checks nuevos: sync automático (prune + self-heal) en todas las apps (criterios 5 y 6); gitleaks del historial y CI en verde del commit que corre Argo CD (criterio 9); material sensible fuera del repo con permisos 600 y nada sensible trackeado (criterio 10); imágenes en ejecución con tag fijado (criterio 11).
     - Negativa "sellar OpenBao" → 11 ✘ en cascada. **Encontró un bug**: después del unseal, ESO seguía en backoff exponencial (hasta ~16 min) y `secrets-demo` quedaba `Degraded`. Arreglo: `openbao-init.sh`, después de un unseal, espera el store y pide un resync inmediato (anotación `force-sync` de ESO).
 
-- [ ] **T18 — README** (spec §6)
+- [x] **T18 — README** (spec §6)
   - Requisitos, las dos capas y sus comandos (`up`, `down`, `infra-*`, `platform-*`), unseal y reinicio de la VM, URLs y credenciales (sin imprimirlas), estructura, cómo cambiar la config, cómo se sumaría un entorno nuevo (EKS: qué archivos crear) y troubleshooting (nip.io, OpenBao sellado, cambio de IP, memoria).
-  - Verificar: lo revisa Juank. Se prueba en T19 siguiendo solo el README.
+  - Verificar: lo revisa Juank. Se prueba en T19 siguiendo solo el README. Hecho: comandos, links y overrides de env comprobados (por ejemplo, `make up VM_MEMORY=8G` llega al script); pendiente la revisión de Juank y la prueba de T19.
 
 - [ ] **T19 — Aceptación final** (criterios 1-12)
   - `make down` → `make up` desde cero siguiendo el README → `make verify`.
