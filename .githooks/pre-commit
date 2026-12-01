@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Blocks the commit if gitleaks finds a secret in the staged changes.
+# Enable with: make hooks   (git config core.hooksPath .githooks)
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not found (brew install gitleaks). Commit blocked." >&2
+  exit 1
+fi
+
+# --redact: never print the secret itself, only where it is.
+exec gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml

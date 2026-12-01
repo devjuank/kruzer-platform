@@ -1,0 +1,93 @@
+# Fase 0 — Tareas
+
+Se ejecutan en orden, una por vez: implementar → verificar → commit (Conventional Commits) → push → marcar `[x]`.
+Antes de cada commit: `make lint` (desde T3) y gitleaks sin hallazgos (el hook lo corre solo desde T1).
+Si una tarea toca el clúster, sus apps de Argo CD tienen que quedar `Synced` y `Healthy`.
+
+Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
+
+---
+
+## Base del repo
+
+- [x] **T1 — Higiene del repo y primer commit** (§11)
+  - `.gitignore`, `.gitleaks.toml`, `.githooks/pre-commit` (se activa con `git config core.hooksPath .githooks`; desde T2, con `make hooks`). Primer commit con `CLAUDE.md`, `docs/` y `specs/`.
+  - Verificar: `git check-ignore` confirma que se ignoran `kubeconfig`, `.env`, `x.pem`, `x.key`, `x.tfstate` y `.DS_Store`. `gitleaks git` → sin hallazgos. Un commit de prueba con un secret falso es bloqueado por el hook (se descarta).
+
+- [ ] **T2 — Config por entorno y esqueleto del Makefile** (§1, §5, §6)
+  - `clusters/local/infra.yaml`, `clusters/local/values.yaml`, `scripts/lib.sh` y Makefile con `help`, `check-tools`, `hooks`, `config` y el despacho por `ENV` a `infra/<provider>/`.
+  - Verificar: `make help` lista los targets. `make config ENV=local` muestra la config resuelta. `make infra-up ENV=eks` falla con "proveedor no implementado". `make check-tools` pasa o dice qué falta.
+
+- [ ] **T3 — Lint y CI** (§11)
+  - `scripts/lint.sh` (YAML, shellcheck, versiones fijadas, chequeo de portabilidad; el render de charts se suma en cada tarea), `make lint` y `.github/workflows/ci.yml`.
+  - Verificar: `make lint` pasa. Un `latest` de prueba lo hace fallar, igual que un `helm.cattle.io` de prueba en `platform/`. Después del push, el CI queda en verde.
+
+## Capa de infra (RKE2 local)
+
+- [ ] **T4 — Confirmar versiones contra EKS** (§3, §10)
+  - Verificar qué versiones menores de Kubernetes soporta EKS hoy y ajustar `rke2.version` si hace falta. Confirmar la opción de RKE2 para desactivar el Traefik incluido. Registrar el resultado en `plan.md`.
+  - Verificar: `plan.md` §3 actualizado, con la fuente.
+
+- [ ] **T5 — `infra/rke2-local`: VM + RKE2 + contrato** (§1, §6)
+  - `cloud-init.yaml` (RKE2 fijado, Traefik incluido desactivado, CNI según D9), `up.sh`, `down.sh` y targets `infra-up`, `infra-down` y `status`.
+  - Verificar: nodo `Ready` con la versión fijada. **No** hay pods de `rke2-traefik`. Pods del CNI elegido `Running`. Existen `~/.kruzer/local/kubeconfig` (600) y `~/.kruzer/local/cluster.yaml` con `domain` e `ingressIP`. Un segundo `infra-up` no hace nada. `multipass stop kruzer && make infra-up` la vuelve a prender.
+
+## Capa de plataforma
+
+- [ ] **T6 — Deploy key** (§6, D7)
+  - Paso de deploy key en `bootstrap/bootstrap.sh`.
+  - Verificar: `~/.kruzer/deploy-key` (600). `gh repo deploy-key list` la muestra como read-only. Un segundo run no la duplica. La clave privada no aparece en ninguna salida.
+
+- [ ] **T7 — Bootstrap de Argo CD y app raíz** (§6, §7)
+  - `platform/argocd/values.yaml` (con el health check de `Application`), `bootstrap/root-app.yaml`, chart `apps/` (`project.yaml` y `argocd.yaml` con el patrón de values comunes + overrides) y target `platform-up` (por ahora hasta este paso).
+  - Verificar: apps `root` y `argocd` `Synced`/`Healthy`. Argo CD lee el repo por SSH. `bootstrap.sh` no usa nada de Multipass (solo el contrato). Dos runs seguidos no fallan. **Criterio 5**: commit que cambia `platform/argocd/values.yaml` → se aplica solo.
+
+- [ ] **T8 — Traefik upstream** (§9, D8)
+  - `platform/traefik/values.yaml`, `clusters/local/overrides/traefik.yaml` (hostPort, `ingressEndpoint.ip`) y app `traefik`. Ingress de Argo CD en `argocd.<domain>`.
+  - Verificar: `kubectl get ingress -A` muestra la IP en ADDRESS. `http://argocd.<IP>.nip.io` → 200. App `Synced`/`Healthy`. `make dns-check` funciona.
+
+- [ ] **T9 — StorageClass local** (D3)
+  - App `local-path` (`enabled` solo en local).
+  - Verificar: `local-path (default)` en `kubectl get storageclass`. App `Synced`/`Healthy`.
+
+- [ ] **T10 — OpenBao (deploy)** (§8)
+  - `platform/openbao/values.yaml`, override local y app `openbao` (wave -2).
+  - Verificar: PVC `Bound`. Pod `Running` y `0/1 Ready` (sellado, esperado). App `Progressing`, no `Degraded`.
+
+- [ ] **T11 — Init, unseal y configuración de OpenBao** (§8, D4, D5)
+  - `scripts/openbao-init.sh`, policy en Git, paso en `platform-up` y target `unseal`.
+  - Verificar: OpenBao `Ready` y la app `Healthy`. `~/.kruzer/local/openbao-init.json` (600). La salida no contiene keys ni tokens (grep). Un segundo run no cambia nada. `multipass restart kruzer` → `make unseal` → `Ready`. Existen KV v2, Kubernetes auth, la policy, el role y las rutas de seed (sin mostrar valores).
+
+- [ ] **T12 — External Secrets Operator** (§8)
+  - `platform/external-secrets/values.yaml` y app (wave -1).
+  - Verificar: CRDs instalados. Pods `Ready`. App `Synced`/`Healthy`.
+
+- [ ] **T13 — `ClusterSecretStore` neutro** (§8)
+  - Chart local `platform/secret-stores/` (provider según `backend`; en esta fase solo se implementa `openbao`), override local y app (wave 0).
+  - Verificar: `kubectl get clustersecretstore platform-secrets` → `Ready=True`. `helm template` con `backend: aws-secrets-manager` falla con "backend no implementado" (no se escribe a medias). App `Healthy`.
+
+- [ ] **T14 — Ejemplo de External Secrets** (§8, criterio 7)
+  - `platform/secrets-demo/` (namespace `kruzer-demo`, `ExternalSecret` contra `platform-secrets`, refresh de 1m) y app (wave 1).
+  - Verificar: existe el Secret `kruzer-demo/example`. Un valor nuevo en OpenBao se refleja en menos de 2 min (comparación por hash).
+
+- [ ] **T15 — kube-prometheus-stack y Grafana con External Secrets** (§9, criterios 6 y 8)
+  - `platform/monitoring/values.yaml`, override local (sin persistencia, retención de 1 día), `ExternalSecret` de `grafana-admin` y app (wave 1).
+  - Verificar: login en `http://grafana.<IP>.nip.io` (contraseña con `make grafana-password`, al portapapeles). Dashboards con datos. Prometheus y Alertmanager por el ingress. **Criterio 6**: commit que cambia un valor de Grafana → se ve por la API sin correr comandos.
+
+## De punta a punta
+
+- [ ] **T16 — `make up` / `make down`** (§6)
+  - `make up` = `infra-up` + `platform-up` (deploy key → Argo CD → app raíz → OpenBao → wait → dns-check → urls). `scripts/wait-apps.sh`, `make argocd-password` (pbcopy) y aviso si el hook no está activo.
+  - Verificar: `make up` dos veces seguidas sin errores ni cambios (**criterio 3**). Con la VM apagada, `make up` la prende, hace el unseal y deja todo `Healthy`. `make platform-up` solo (con la infra ya arriba) también funciona.
+
+- [ ] **T17 — `make verify`** (§12)
+  - `scripts/verify.sh`.
+  - Verificar: todo ✔. Escalar Grafana a 0 a mano → ✘ y, después del self-heal de Argo CD, ✔ de nuevo.
+
+- [ ] **T18 — README** (spec §6)
+  - Requisitos, las dos capas y sus comandos (`up`, `down`, `infra-*`, `platform-*`), unseal y reinicio de la VM, URLs y credenciales (sin imprimirlas), estructura, cómo cambiar la config, cómo se sumaría un entorno nuevo (EKS: qué archivos crear) y troubleshooting (nip.io, OpenBao sellado, cambio de IP, memoria).
+  - Verificar: lo revisa Juank. Se prueba en T19 siguiendo solo el README.
+
+- [ ] **T19 — Aceptación final** (criterios 1-12)
+  - `make down` → `make up` desde cero siguiendo el README → `make verify`.
+  - Verificar: criterios 1-4 y 7-8 por `verify` y la UI de Argo CD. Criterio 2 por el ciclo down/up. Criterio 9: gitleaks sobre todo el historial y CI en verde. Criterio 10: `grep` del repo sin valores sensibles. Criterio 11: lint de versiones. Criterio 12: el README alcanzó. Actualizar `plan.md` con los desvíos encontrados.

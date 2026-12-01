@@ -1,0 +1,37 @@
+# Secrets and credentials: never commit (see CLAUDE.md, security rules)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials*.json
+*.credentials
+id_rsa*
+id_ed25519*
+deploy-key
+deploy-key.pub
+
+# Cluster access
+kubeconfig
+kubeconfig*
+*.kubeconfig
+
+# Local sensitive bootstrap material (normally lives in ~/.kruzer, outside the repo)
+.kruzer/
+
+# Terraform / OpenTofu state (future infra/eks)
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfplan
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# OS / editor noise
+.DS_Store
+.idea/
+.vscode/
+*.swp

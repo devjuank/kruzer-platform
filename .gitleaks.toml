@@ -1,0 +1,18 @@
+# gitleaks configuration: default rules plus project-specific ones.
+title = "kruzer-platform"
+
+[extend]
+useDefault = true
+
+# OpenBao/Vault tokens (hvs./hvb./s.) and unseal keys must never land in Git.
+[[rules]]
+id = "openbao-token"
+description = "OpenBao / Vault token"
+regex = '''\b(hv[sbr]\.[A-Za-z0-9_-]{24,})\b'''
+keywords = ["hvs.", "hvb.", "hvr."]
+
+[[rules]]
+id = "openbao-init-output"
+description = "OpenBao init output (unseal keys or root token)"
+regex = '''"(unseal_keys_b64|unseal_keys_hex|root_token)"\s*:\s*"?[^"\s\]]+'''
+keywords = ["unseal_keys_b64", "unseal_keys_hex", "root_token"]
