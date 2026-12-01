@@ -35,7 +35,9 @@ pass() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31m✘\033[0m %s\n' "$1"; failed=1; }
 warn_check() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 
-# check <description> <function> [tries]: retries every 5s.
+# check <description> <function> [tries]: retries every 5s. The function's output is
+# discarded, so check functions use plain grep, never grep -q: with pipefail, grep -q
+# exiting early can SIGPIPE the command before it and fail the check at random.
 check() {
   local desc=$1 fn=$2 tries=${3:-1} i
   for ((i = 1; i <= tries; i++)); do
@@ -60,10 +62,10 @@ file_mode()  { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }   # octal 
 # --- Infra contract (T5) ------------------------------------------------------
 contract_files()  { [ "$(stat -f '%Lp' "$KUBECONFIG_FILE" 2>/dev/null || stat -c '%a' "$KUBECONFIG_FILE")" = 600 ] && [ -f "$CLUSTER_FILE" ]; }
 api_ready()       { kubectl get --raw /readyz; }
-nodes_ready()     { ! kubectl get nodes --no-headers | awk '{print $2}' | grep -qv '^Ready$'; }
+nodes_ready()     { ! kubectl get nodes --no-headers | awk '{print $2}' | grep -v '^Ready$'; }
 k8s_minor()       { kubectl version -o json | jq -e '.serverVersion.minor | startswith("36")'; }
 cilium_ready()    { kubectl -n kube-system rollout status ds/cilium --timeout=5s; }
-no_rke2_traefik() { ! kubectl -n kube-system get deploy,ds -o name | grep -q 'rke2-traefik'; }
+no_rke2_traefik() { ! kubectl -n kube-system get deploy,ds -o name | grep 'rke2-traefik'; }
 system_pods_ok()  { [ -z "$(kubectl get pods -A --no-headers --field-selector=status.phase!=Running,status.phase!=Succeeded)" ]; }
 
 echo "Infra ($PROVIDER, env=$ENV)"
@@ -78,9 +80,9 @@ fi
 check "all pods Running or Completed" system_pods_ok 24   # tolerates a rollout in progress
 
 # --- GitOps: Argo CD (T6, T7) -----------------------------------------------------
-deploy_key_ro()   { gh api "repos/$REPO_SLUG/keys" --jq ".[] | select(.key == \"$(cut -d' ' -f1,2 "$KRUZER_HOME/deploy-key.pub")\") | .read_only" | grep -qx true; }
-repo_secret()     { kubectl -n argocd get secret repo-kruzer-platform -o jsonpath='{.metadata.labels.argocd\.argoproj\.io/secret-type}' | grep -qx repository; }
-repo_connected()  { kubectl -n argocd get application root -o jsonpath='{.status.sync.revision}' | grep -qE '^[0-9a-f]{40}$'; }
+deploy_key_ro()   { gh api "repos/$REPO_SLUG/keys" --jq ".[] | select(.key == \"$(cut -d' ' -f1,2 "$KRUZER_HOME/deploy-key.pub")\") | .read_only" | grep -x true; }
+repo_secret()     { kubectl -n argocd get secret repo-kruzer-platform -o jsonpath='{.metadata.labels.argocd\.argoproj\.io/secret-type}' | grep -x repository; }
+repo_connected()  { kubectl -n argocd get application root -o jsonpath='{.status.sync.revision}' | grep -E '^[0-9a-f]{40}$'; }
 root_at_head()    {
   local head
   head="$(git -C "$REPO_ROOT" ls-remote origin "refs/heads/$REVISION" | cut -f1)"
@@ -93,7 +95,7 @@ all_apps_ok()     {
 }
 argocd_self()     {
   [ "$(app_status argocd)" = Synced/Healthy ] &&
-  kubectl -n argocd get deploy argocd-server -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}' | grep -q '^argocd:'
+  kubectl -n argocd get deploy argocd-server -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}' | grep '^argocd:'
 }
 
 echo "GitOps (Argo CD)"
@@ -123,7 +125,7 @@ ingress_address() {
 }
 argocd_ui()     { [ "$(http_code argocd /)" = 200 ]; }
 traefik_ready() { kubectl -n traefik rollout status deploy/traefik --timeout=5s; }
-default_class() { kubectl get ingressclass traefik -o jsonpath='{.metadata.annotations.ingressclass\.kubernetes\.io/is-default-class}' | grep -qx true; }
+default_class() { kubectl get ingressclass traefik -o jsonpath='{.metadata.annotations.ingressclass\.kubernetes\.io/is-default-class}' | grep -x true; }
 
 echo "Ingress (Traefik)"
 check "Traefik running" traefik_ready
@@ -135,7 +137,7 @@ check "Argo CD UI → 200 (http://argocd.$DOMAIN/)" argocd_ui 6
 default_sc_count() { kubectl get storageclass -o json | jq '[.items[] | select(.metadata.annotations["storageclass.kubernetes.io/is-default-class"] == "true")] | length'; }
 one_default_sc()   { [ "$(default_sc_count)" = 1 ]; }
 local_path_default() {
-  kubectl get storageclass local-path -o jsonpath='{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}' | grep -qx true
+  kubectl get storageclass local-path -o jsonpath='{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}' | grep -x true
 }
 
 echo "Storage"
@@ -160,7 +162,7 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
   bao_root_q()    { { jq -r '.root_token' "$init_file"; } | kubectl -n openbao exec -i openbao-0 -- sh -c "read -r BAO_TOKEN; export BAO_TOKEN; $1"; }
   bao_kv2()       { bao_root_q 'bao secrets list -format=json' | jq -e '."secret/".options.version == "2"'; }
   bao_k8s_auth()  { bao_root_q 'bao auth list -format=json' | jq -e 'has("kubernetes/")'; }
-  bao_policy()    { bao_root_q 'bao policy read external-secrets' | grep -q 'secret/data/platform/\*'; }
+  bao_policy()    { bao_root_q 'bao policy read external-secrets' | grep 'secret/data/platform/\*'; }
   bao_role()      { bao_root_q 'bao read -format=json auth/kubernetes/role/external-secrets' | jq -e '.data.policies | index("external-secrets")'; }
   bao_seeded()    { bao_root_q 'bao kv metadata get -mount=secret platform/monitoring/grafana-admin' && bao_root_q 'bao kv metadata get -mount=secret platform/demo/example'; }
 

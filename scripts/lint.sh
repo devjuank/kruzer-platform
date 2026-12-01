@@ -113,7 +113,7 @@ while IFS= read -r md; do
       [ -e "$file" ] || { fail "$md: broken link → $target"; links_ok=0; continue; }
     fi
     if [ -n "$anchor" ] && [ -f "$file" ]; then
-      grep -E '^#{1,6} ' "$file" | sed -E 's/^#+ //' | heading_anchor | grep -qx -- "$anchor" \
+      grep -E '^#{1,6} ' "$file" | sed -E 's/^#+ //' | heading_anchor | grep -x -- "$anchor" >/dev/null \
         || { fail "$md: missing anchor → $target"; links_ok=0; }
     fi
   done < <(grep -oE '\]\([^)]+\)' "$md" | sed -E 's/^\]\(//; s/\)$//; s/ .*//')
