@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up unseal urls dns-check status
+.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up unseal urls argocd-password grafana-password openbao-token dns-check status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -80,8 +80,27 @@ unseal: ## Unseal OpenBao of ENV (after a VM restart); make up also does it
 urls: ## Print the URLs of the platform UIs of ENV
 	@d=$$(yq -e '.domain' $(KRUZER_HOME)/$(ENV)/cluster.yaml) || exit 1; \
 	echo ""; \
-	echo "  Argo CD:      http://argocd.$$d/   (user admin; make argocd-password)"; \
+	echo "  Argo CD:      http://argocd.$$d/        user admin, password: make argocd-password"; \
+	echo "  Grafana:      http://grafana.$$d/       user admin, password: make grafana-password"; \
+	echo "  Prometheus:   http://prometheus.$$d/"; \
+	echo "  Alertmanager: http://alertmanager.$$d/"; \
+	echo "  OpenBao:      http://bao.$$d/ui/        root token: make openbao-token"; \
 	echo ""
+
+# Credentials go to the clipboard, never to the terminal (CLAUDE.md, security rule 4).
+define to_clipboard
+	@command -v pbcopy >/dev/null || { echo "pbcopy not available: read it yourself with the command in the Makefile"; exit 1; }
+	@$(1) | tr -d '\n' | pbcopy && echo "$(2) copied to the clipboard"
+endef
+
+argocd-password: ## Copy the Argo CD admin password to the clipboard
+	$(call to_clipboard,KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d,Argo CD admin password)
+
+grafana-password: ## Copy the Grafana admin password to the clipboard
+	$(call to_clipboard,KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d,Grafana admin password)
+
+openbao-token: ## Copy the OpenBao root token to the clipboard (local only)
+	$(call to_clipboard,jq -r '.root_token' $(KRUZER_HOME)/$(ENV)/openbao-init.json,OpenBao root token)
 
 # Some routers drop public DNS answers that point to private IPs ("DNS rebinding
 # protection"), which breaks nip.io. Detect it and print the one-time fix.
