@@ -38,7 +38,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - Paso de deploy key en `bootstrap/bootstrap.sh`.
   - Verificar: `~/.kruzer/deploy-key` (600). `gh repo deploy-key list` la muestra como read-only. Un segundo run no la duplica. La clave privada no aparece en ninguna salida.
 
-- [ ] **T7 — Bootstrap de Argo CD y app raíz** (§6, §7)
+- [x] **T7 — Bootstrap de Argo CD y app raíz** (§6, §7)
   - `platform/argocd/values.yaml` (con el health check de `Application`), `bootstrap/root-app.yaml`, chart `apps/` (`project.yaml` y `argocd.yaml` con el patrón de values comunes + overrides) y target `platform-up` (por ahora hasta este paso).
   - Verificar: apps `root` y `argocd` `Synced`/`Healthy`. Argo CD lee el repo por SSH. `bootstrap.sh` no usa nada de Multipass (solo el contrato). Dos runs seguidos no fallan. **Criterio 5**: commit que cambia `platform/argocd/values.yaml` → se aplica solo.
 
