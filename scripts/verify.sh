@@ -88,7 +88,8 @@ else
 fi
 check "repository secret present" repo_secret
 check "Argo CD reads the repo" repo_connected
-check "root app is at the latest commit of $REVISION" root_at_head 36
+# Argo CD polls Git every ~2 min plus up to 1 min of jitter: allow 5 min after a push.
+check "root app is at the latest commit of $REVISION" root_at_head 60
 check "Argo CD manages itself (argocd app owns its resources)" argocd_self
 check "every Application Synced and Healthy" all_apps_ok 36
 
