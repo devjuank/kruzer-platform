@@ -59,7 +59,7 @@ check "CNI Cilium running" cilium_ready
 if [ "$PROVIDER" = rke2-local ]; then
   check "RKE2's bundled Traefik is disabled" no_rke2_traefik
 fi
-check "all pods Running or Completed" system_pods_ok 6
+check "all pods Running or Completed" system_pods_ok 24   # tolerates a rollout in progress
 
 # --- GitOps: Argo CD (T6, T7) -----------------------------------------------------
 deploy_key_ro()   { gh api "repos/$REPO_SLUG/keys" --jq ".[] | select(.key == \"$(cut -d' ' -f1,2 "$KRUZER_HOME/deploy-key.pub")\") | .read_only" | grep -qx true; }
