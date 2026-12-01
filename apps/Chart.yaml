@@ -1,0 +1,5 @@
+apiVersion: v2
+name: kruzer-apps
+description: App of apps for the Kruzer platform. One Argo CD Application per component; the same chart for every environment (values in clusters/<env>/values.yaml).
+type: application
+version: 0.1.0

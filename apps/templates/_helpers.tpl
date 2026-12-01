@@ -1,0 +1,46 @@
+{{/*
+Shared pieces for every component Application (plan §4, §7).
+*/}}
+
+{{/* Fail early if the infra contract values were not injected. */}}
+{{- define "apps.domain" -}}
+{{- required "cluster.domain is required (injected by bootstrap from the infra contract)" .Values.cluster.domain -}}
+{{- end -}}
+
+{{/*
+Values files of a component: common first, then the environment override.
+Usage: include "apps.valueFiles" (dict "root" $ "dir" "argocd")
+*/}}
+{{- define "apps.valueFiles" -}}
+valueFiles:
+  - $values/platform/{{ .dir }}/values.yaml
+  - $values/clusters/{{ .root.Values.env }}/overrides/{{ .dir }}.yaml
+ignoreMissingValueFiles: true
+{{- end -}}
+
+{{/* Second source: this repo, referenced as $values by the chart source. */}}
+{{- define "apps.valuesSource" -}}
+- repoURL: {{ .Values.repo.url }}
+  targetRevision: {{ .Values.repo.revision }}
+  ref: values
+{{- end -}}
+
+{{/* Same cluster, same sync policy for every component. */}}
+{{- define "apps.common" -}}
+destination:
+  server: https://kubernetes.default.svc
+  namespace: {{ .namespace }}
+syncPolicy:
+  automated:
+    prune: true     # delete what was removed from Git
+    selfHeal: true  # revert manual changes in the cluster
+  syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+  retry:
+    limit: 10
+    backoff:
+      duration: 10s
+      factor: 2
+      maxDuration: 3m
+{{- end -}}

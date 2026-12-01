@@ -1,0 +1,26 @@
+{{- with .Values.components.argocd }}
+{{- if .enabled }}
+# Argo CD manages itself: same chart, version and values as bootstrap/bootstrap.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: argocd
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "argocd") | nindent 8 }}
+        valuesObject:
+          global:
+            domain: argocd.{{ include "apps.domain" $ }}
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "argocd") | nindent 2 }}
+{{- end }}
+{{- end }}

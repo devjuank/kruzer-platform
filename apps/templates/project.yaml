@@ -1,0 +1,24 @@
+# AppProject for every platform component: only this repo and the pinned chart
+# repos of clusters/<env>/values.yaml can be used as sources.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"   # before the Applications that use it
+spec:
+  description: Kruzer platform components (kruzer-platform repo)
+  sourceRepos:
+    - {{ .Values.repo.url }}
+    {{- range $name, $c := .Values.components }}
+    {{- if and $c.enabled $c.repo }}
+    - {{ $c.repo }}
+    {{- end }}
+    {{- end }}
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

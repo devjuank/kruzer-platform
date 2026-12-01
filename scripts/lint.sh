@@ -59,7 +59,10 @@ fi
 # --- 4. Rendered manifests -----------------------------------------------------
 # Extended task by task as components are added (apps/ chart, platform/*).
 if [ -f scripts/render.sh ]; then
+  # CustomResourceDefinitions are skipped: they come from upstream charts and the
+  # schema catalog has no schema for the CRD object itself.
   if "$REPO_ROOT/scripts/render.sh" | kubeconform -strict -summary -kubernetes-version 1.36.0 \
+      -skip CustomResourceDefinition \
       -schema-location default \
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'; then
     pass "rendered manifests validate (kubeconform)"

@@ -1,0 +1,60 @@
+# Argo CD, common values for every environment (plan §7).
+# Used twice with the same chart version: by bootstrap/bootstrap.sh (first install)
+# and by the "argocd" Application (Argo CD manages itself afterwards).
+# Per-environment values: clusters/<env>/overrides/argocd.yaml.
+# global.domain (argocd.<domain>) is injected by apps/templates/argocd.yaml.
+
+crds:
+  # Never prune Argo CD's own CRDs (deleting them deletes every Application).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+
+configs:
+  params:
+    # Plain HTTP behind Traefik (TLS is out of scope in phase 0).
+    server.insecure: true
+  cm:
+    # Argo CD does not assess the health of child Applications by default, so
+    # sync waves in the app of apps would not wait for them. This restores it.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
+
+# Not needed yet: SSO arrives with Keycloak (phase 4); no notifications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+server:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 512Mi }
+
+applicationSet:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
