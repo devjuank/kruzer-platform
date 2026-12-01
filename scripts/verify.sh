@@ -2,6 +2,21 @@
 # Acceptance checks of the running environment (plan §12). Run with `make verify`.
 # Grows task by task: every task that touches the cluster adds its checks here.
 # Prints ✔/✘ per check and exits non-zero if any check fails. Never prints secrets.
+#
+# Spec acceptance criteria (specs/fase-0/spec.md) → where they are checked:
+#   1  make up from a clean machine        → process test (T19: make down && make up, then this script)
+#   2  make down destroys, make up recreates → process test (T19)
+#   3  make up is idempotent                → process test (T16: state snapshot before/after a second run)
+#   4  every app Synced and Healthy         → "GitOps"
+#   5  Argo CD manages itself               → "GitOps" (owns its resources, automated sync); live change tested in T7
+#   6  a Git change reaches the cluster     → "GitOps" (automated sync + self-heal on every app),
+#                                             "Observability" (Grafana runs the value in Git); live change tested in T15
+#   7  External Secrets example works       → "External Secrets end to end"
+#   8  Grafana via ingress, login, data     → "Observability"
+#   9  gitleaks clean, CI green             → "Repository and security"
+#   10 no sensitive value in the repo       → "Repository and security"
+#   11 every version pinned                 → "Repository and security" (running images) + make lint (sources)
+#   12 README is enough                     → process test (T19)
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/lib.sh"
 require_tools kubectl jq yq curl
@@ -40,6 +55,7 @@ http_code() {
 }
 
 app_status() { kubectl -n argocd get application "$1" -o jsonpath='{.status.sync.status}/{.status.health.status}'; }
+file_mode()  { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }   # octal permissions (macOS or GNU stat)
 
 # --- Infra contract (T5) ------------------------------------------------------
 contract_files()  { [ "$(stat -f '%Lp' "$KUBECONFIG_FILE" 2>/dev/null || stat -c '%a' "$KUBECONFIG_FILE")" = 600 ] && [ -f "$CLUSTER_FILE" ]; }
@@ -92,6 +108,12 @@ check "Argo CD reads the repo" repo_connected
 check "root app is at the latest commit of $REVISION" root_at_head 60
 check "Argo CD manages itself (argocd app owns its resources)" argocd_self
 check "every Application Synced and Healthy" all_apps_ok 36
+# Criteria 5 and 6 rely on this: Git changes are applied and drift is reverted without commands.
+apps_automated() {
+  kubectl -n argocd get applications -o json | jq -e '[.items[]
+    | select(.spec.syncPolicy.automated.prune != true or .spec.syncPolicy.automated.selfHeal != true)] | length == 0'
+}
+check "every Application syncs automatically (prune + self-heal)" apps_automated
 
 # --- Ingress (T8) ----------------------------------------------------------------
 ingress_address() {
@@ -131,7 +153,6 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
   bao_storage()  { bao_status | jq -e '.storage_type == "pebbledb"'; }
 
   init_file="$ENV_HOME/openbao-init.json"
-  file_mode()     { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
   bao_init_file() { [ -f "$init_file" ] && [ "$(file_mode "$init_file")" = 600 ]; }
   bao_unsealed()  { bao_status | jq -e '.initialized == true and .sealed == false'; }
   bao_ui()        { [ "$(http_code bao /ui/)" = 200 ]; }
@@ -243,6 +264,44 @@ if [ "$(values_cfg '.components.monitoring.enabled')" = true ]; then
   check "Prometheus ready (http://prometheus.$DOMAIN/)" prom_ready 12
   check "Alertmanager ready (http://alertmanager.$DOMAIN/)" am_ready 12
 fi
+
+# --- Repository and security (criteria 9, 10, 11) ----------------------------------
+gitleaks_clean() { gitleaks git --redact --no-banner --config "$REPO_ROOT/.gitleaks.toml" --exit-code 1 "$REPO_ROOT"; }
+# CI of the commit Argo CD runs (HEAD of the tracked branch). Right after a push it may
+# still be running: the retries wait for it.
+ci_green() {
+  local head
+  head="$(git -C "$REPO_ROOT" ls-remote origin "refs/heads/$REVISION" | cut -f1)"
+  [ "$(gh run list --repo "$REPO_SLUG" --commit "$head" --workflow ci --json conclusion --jq '.[0].conclusion')" = success ]
+}
+# Sensitive material lives outside the repo, readable only by the owner.
+local_material_private() {
+  local f
+  for f in "$KUBECONFIG_FILE" "$KRUZER_HOME/deploy-key" ${init_file:+"$init_file"}; do
+    [ -f "$f" ] && [ "$(file_mode "$f")" = 600 ] || return 1
+    case "$f" in "$REPO_ROOT"/*) return 1 ;; esac
+  done
+}
+no_sensitive_tracked() {
+  ! git -C "$REPO_ROOT" ls-files | grep -Ei '(^|/)(kubeconfig[^/]*|[^/]*\.kubeconfig|\.env(\..*)?|[^/]*\.(pem|key|p12|pfx|tfstate)|deploy-key(\.pub)?|openbao-init[^/]*\.json|id_(rsa|ed25519)[^/]*)$'
+}
+# Every image actually running has a tag or digest, and it is not "latest".
+running_images_pinned() {
+  ! kubectl get pods -A -o json \
+    | jq -r '.items[].spec | (.containers + (.initContainers // []))[].image' | sort -u \
+    | awk -F/ '{ last=$NF } last !~ /[:@]/ || last ~ /:latest$/ { print; bad=1 } END { exit !bad }'
+}
+
+echo "Repository and security"
+check "gitleaks: no secrets in the whole Git history" gitleaks_clean
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  check "CI green for the commit Argo CD runs" ci_green 36
+else
+  warn_check "CI status not checked (gh not authenticated)"
+fi
+check "kubeconfig, deploy key and OpenBao init material outside the repo, mode 600" local_material_private
+check "no kubeconfig, key, .env, state or init file tracked in Git" no_sensitive_tracked
+check "every running image has a pinned tag (no latest)" running_images_pinned
 
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then

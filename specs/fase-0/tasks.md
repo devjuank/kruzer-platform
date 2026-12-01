@@ -87,9 +87,13 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `make up`, `make down` y `make verify` existen desde T8 (adelantados) y crecen con cada tarea. Acá se completan: paso de OpenBao en `make up`, `make argocd-password` y `make grafana-password` (pbcopy) y `urls` con todas las UIs.
   - Verificar: `make up` dos veces seguidas sin errores ni cambios (**criterio 3**). Con la VM apagada, `make up` la prende, hace el unseal y deja todo `Healthy`. `make platform-up` solo (con la infra ya arriba) también funciona.
 
-- [ ] **T17 — Revisión de `make verify`** (§12)
+- [x] **T17 — Revisión de `make verify`** (§12)
   - `scripts/verify.sh` ya existe y cubre cada tarea. Acá se revisa que cubra todos los criterios de aceptación medibles y que también detecte fallas.
   - Verificar: todo ✔. Pruebas negativas: borrar un recurso que Argo CD no repara (por ejemplo, el Secret del repo) → ✘, y `make up` lo repara → ✔. Escalar un deployment a 0 → Argo CD lo restaura (self-heal) y `verify` queda en ✔.
+  - Resultado:
+    - Mapa criterio → check en la cabecera de `verify.sh`. Los criterios 1, 2, 3 y 12 son pruebas de proceso (T16, T19).
+    - Checks nuevos: sync automático (prune + self-heal) en todas las apps (criterios 5 y 6); gitleaks del historial y CI en verde del commit que corre Argo CD (criterio 9); material sensible fuera del repo con permisos 600 y nada sensible trackeado (criterio 10); imágenes en ejecución con tag fijado (criterio 11).
+    - Negativa "sellar OpenBao" → 11 ✘ en cascada. **Encontró un bug**: después del unseal, ESO seguía en backoff exponencial (hasta ~16 min) y `secrets-demo` quedaba `Degraded`. Arreglo: `openbao-init.sh`, después de un unseal, espera el store y pide un resync inmediato (anotación `force-sync` de ESO).
 
 - [ ] **T18 — README** (spec §6)
   - Requisitos, las dos capas y sus comandos (`up`, `down`, `infra-*`, `platform-*`), unseal y reinicio de la VM, URLs y credenciales (sin imprimirlas), estructura, cómo cambiar la config, cómo se sumaría un entorno nuevo (EKS: qué archivos crear) y troubleshooting (nip.io, OpenBao sellado, cambio de IP, memoria).

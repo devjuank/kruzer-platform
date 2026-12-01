@@ -59,12 +59,28 @@ fi
 chmod 600 "$INIT_FILE"
 
 # --- Unseal ----------------------------------------------------------------------------
+was_sealed=0
 if [ "$(bao_status | jq -r '.sealed')" = true ]; then
   log "Unsealing OpenBao"
   jq -j '.unseal_keys_b64[0]' "$INIT_FILE" | bao write -format=json sys/unseal key=- >/dev/null
   [ "$(bao_status | jq -r '.sealed')" = false ] || die "unseal failed"
+  was_sealed=1
 fi
 log "OpenBao unsealed"
+
+# While OpenBao was sealed, ESO kept failing and backed off exponentially (up to
+# ~16 min), ignoring refreshInterval. Once the store validates again, ask ESO to
+# resync every ExternalSecret now (its documented force-sync annotation). This is an
+# operational nudge like the unseal itself, not configuration: Argo CD ignores it.
+resync_external_secrets() {
+  kubectl get crd externalsecrets.external-secrets.io >/dev/null 2>&1 || return 0
+  store_ready() { kubectl get clustersecretstore platform-secrets -o json 2>/dev/null | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' >/dev/null; }
+  for _ in $(seq 24); do store_ready && break; sleep 5; done
+  store_ready || { warn "ClusterSecretStore not Ready yet: ExternalSecrets will resync on their own"; return 0; }
+  log "Resyncing ExternalSecrets after the unseal"
+  kubectl annotate externalsecrets --all -A --overwrite "force-sync=$(date +%s)" >/dev/null
+}
+[ "$was_sealed" = 1 ] && resync_external_secrets
 [ "$MODE" = unseal ] && exit 0
 
 # --- Configure (idempotent) ---------------------------------------------------------------
