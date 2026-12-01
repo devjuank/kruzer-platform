@@ -1,0 +1,18 @@
+# Common values. The backend and its settings come from the environment:
+# backend ← clusters/<env>/values.yaml (components.secretStores.backend)
+# settings ← clusters/<env>/overrides/secret-stores.yaml
+
+# The only name ExternalSecrets ever reference. Changing backend never changes it.
+storeName: platform-secrets
+
+# openbao | aws-secrets-manager (only openbao is implemented in phase 0).
+backend: ""
+
+openbao:
+  server: ""
+  kvMount: secret          # KV v2 mount
+  authMountPath: kubernetes
+  role: ""
+  serviceAccount:
+    name: external-secrets
+    namespace: external-secrets

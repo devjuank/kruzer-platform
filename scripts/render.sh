@@ -53,20 +53,25 @@ for env_dir in clusters/*/; do
       src=".spec.sources[$i]"
       [ "$(yq -r "$src.ref // \"\"" "$app_yaml")" = values ] && continue   # $values ref only
 
-      # Helm args from the source: value files ($values → this repo) + valuesObject.
+      repo="$(yq -r "$src.repoURL" "$app_yaml")"
+      rev="$(yq -r "$src.targetRevision" "$app_yaml")"
+      chart="$(yq -r "$src.chart // \"\"" "$app_yaml")"
+      path="$(yq -r "$src.path // \"\"" "$app_yaml")"
+
+      # Helm args from the source, resolved like Argo CD: "$values/x" → this repo's
+      # root; a plain path → relative to the source's own path. Then valuesObject.
       args=()
       for vf in $(yq -r "$src.helm.valueFiles[]? // \"\"" "$app_yaml"); do
-        f="${vf#\$values/}"
+        case "$vf" in
+          ""|null)    continue ;;
+          \$values/*) f="${vf#\$values/}" ;;
+          *)          f="$path/$vf" ;;
+        esac
         [ -f "$f" ] && args+=(-f "$f")   # ignoreMissingValueFiles semantics
       done
       yq "$src.helm.valuesObject // {}" "$app_yaml" > "$work/vo-$env-$app-$i.yaml"
       args+=(-f "$work/vo-$env-$app-$i.yaml")
       release="$(yq -r "$src.helm.releaseName // \"$app\"" "$app_yaml")"
-
-      repo="$(yq -r "$src.repoURL" "$app_yaml")"
-      rev="$(yq -r "$src.targetRevision" "$app_yaml")"
-      chart="$(yq -r "$src.chart // \"\"" "$app_yaml")"
-      path="$(yq -r "$src.path // \"\"" "$app_yaml")"
 
       echo "# ---- env=$env app=$app source=$i ${chart:-$path}@$rev" >&2
       if [ -n "$chart" ]; then

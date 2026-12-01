@@ -1,0 +1,5 @@
+apiVersion: v2
+name: secret-stores
+description: The platform's single ClusterSecretStore ("platform-secrets"). The backend is chosen per environment; ExternalSecrets never name it (plan §8).
+type: application
+version: 0.1.0

@@ -172,6 +172,19 @@ if [ "$(values_cfg '.components.externalSecrets.enabled')" = true ]; then
   check "app Synced and Healthy (CA injection is not drift)" eso_app_ok 12
 fi
 
+# --- ClusterSecretStore (T13) -----------------------------------------------------
+if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
+  backend="$(values_cfg '.components.secretStores.backend')"
+  store_ready()   { kubectl get clustersecretstore platform-secrets -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
+  store_backend() { [ "$(kubectl get clustersecretstore platform-secrets -o jsonpath='{.metadata.labels.kruzer\.io/secrets-backend}')" = "$backend" ]; }
+  only_store()    { [ "$(kubectl get clustersecretstores -o name | wc -l | tr -d ' ')" = 1 ]; }
+
+  echo "ClusterSecretStore"
+  check "platform-secrets Ready (ESO authenticates to $backend)" store_ready 12
+  check "platform-secrets uses the env backend ($backend)" store_backend
+  check "it is the only ClusterSecretStore (ExternalSecrets never name a backend)" only_store
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"
