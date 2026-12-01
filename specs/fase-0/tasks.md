@@ -65,7 +65,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `scripts/openbao-init.sh`, policy en Git, paso en `platform-up` y target `unseal`.
   - Verificar: OpenBao `Ready` y la app `Healthy`. `~/.kruzer/local/openbao-init.json` (600). La salida no contiene keys ni tokens (grep). Un segundo run no cambia nada. `multipass restart kruzer` → `make unseal` → `Ready`. Existen KV v2, Kubernetes auth, la policy, el role y las rutas de seed (sin mostrar valores).
 
-- [ ] **T12 — External Secrets Operator** (§8)
+- [x] **T12 — External Secrets Operator** (§8)
   - `platform/external-secrets/values.yaml` y app (wave -1).
   - Verificar: CRDs instalados. Pods `Ready`. App `Synced`/`Healthy`.
 
