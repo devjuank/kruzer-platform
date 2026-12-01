@@ -197,7 +197,7 @@ if [ "$(values_cfg '.components.secretsDemo.enabled')" = true ] && [ "$(values_c
   demo_matches() { [ "$(demo_secret | sha)" = "$expected_sha" ]; }
 
   echo "External Secrets end to end (OpenBao → Secret)"
-  check "ExternalSecret kruzer-demo/example synced" es_synced 12
+  check "ExternalSecret kruzer-demo/example synced" es_synced 36   # ESO backs off after a sealed backend
   check "Secret kruzer-demo/example exists" demo_exists 6
   new_value="verify-$(openssl rand -hex 12)"
   expected_sha="$(printf '%s' "$new_value" | sha)"

@@ -74,7 +74,8 @@ multipass exec "$VM_NAME" -- sudo cat /etc/rancher/rke2/rke2.yaml \
         | .contexts[].context.user = "kruzer-'"$ENV"'"
         | .current-context = "kruzer-'"$ENV"'"' > "$tmp_kc"
 chmod 600 "$tmp_kc"
-mv "$tmp_kc" "$KUBECONFIG_FILE"
+# Only replace it when it changed (idempotent: a re-run leaves files untouched).
+if cmp -s "$tmp_kc" "$KUBECONFIG_FILE"; then rm -f "$tmp_kc"; else mv "$tmp_kc" "$KUBECONFIG_FILE"; fi
 
 # Wait until the node is Ready and RKE2's own components (CNI, CoreDNS, ...) are up.
 log "Waiting for the node and the system components"
@@ -99,13 +100,13 @@ for _ in $(seq 120); do system_ready && break; sleep 5; done
 system_ready || die "system components not ready after 10 min (see: make status ENV=$ENV)"
 
 # Contract, part 2: non-sensitive cluster facts for the platform layer.
-cat > "$CLUSTER_FILE" <<EOF
-# Written by infra/rke2-local/up.sh. Do not edit: it is regenerated on every run.
+contract="# Written by infra/rke2-local/up.sh. Do not edit: it is regenerated on every run.
 provider: rke2-local
 env: $ENV
 domain: $ip.nip.io
-ingressIP: $ip
-EOF
+ingressIP: $ip"
+# Only rewrite it when it changed (e.g. the VM got a new IP).
+[ "$(cat "$CLUSTER_FILE" 2>/dev/null)" = "$contract" ] || printf '%s\n' "$contract" > "$CLUSTER_FILE"
 
 log "Cluster ready: $VM_NAME ($ip)"
 echo "    kubeconfig: $KUBECONFIG_FILE"

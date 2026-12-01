@@ -83,7 +83,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
 
 ## De punta a punta
 
-- [ ] **T16 — `make up` / `make down` completos** (§6)
+- [x] **T16 — `make up` / `make down` completos** (§6)
   - `make up`, `make down` y `make verify` existen desde T8 (adelantados) y crecen con cada tarea. Acá se completan: paso de OpenBao en `make up`, `make argocd-password` y `make grafana-password` (pbcopy) y `urls` con todas las UIs.
   - Verificar: `make up` dos veces seguidas sin errores ni cambios (**criterio 3**). Con la VM apagada, `make up` la prende, hace el unseal y deja todo `Healthy`. `make platform-up` solo (con la infra ya arriba) también funciona.
 

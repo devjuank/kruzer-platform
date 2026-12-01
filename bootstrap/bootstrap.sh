@@ -8,6 +8,7 @@
 #   4. root app    → app of apps, with the infra contract values injected
 #   5. OpenBao     → init, unseal, config and seed (only if enabled in the env)
 #   6. wait        → every Application Synced and Healthy
+#   7. secrets     → every ExternalSecret synced (ESO backs off while the backend is sealed)
 # Never prints private keys, tokens or passwords.
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/../scripts/lib.sh"
@@ -127,3 +128,18 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
 fi
 
 "$REPO_ROOT/scripts/wait-apps.sh"
+
+# --- 7. ExternalSecrets ready ------------------------------------------------------------
+# After a restart ESO may have failed while the backend was sealed and backs off before
+# retrying. The environment is only "up" once every ExternalSecret has synced again.
+if kubectl get crd externalsecrets.external-secrets.io >/dev/null 2>&1; then
+  log "Waiting for every ExternalSecret to be synced"
+  es_pending() {
+    kubectl get externalsecrets -A -o json | jq -r '.items[]
+      | select(any(.status.conditions[]?; .type == "Ready" and .status == "True") | not)
+      | "\(.metadata.namespace)/\(.metadata.name)"'
+  }
+  for _ in $(seq 60); do [ -z "$(es_pending)" ] && break; sleep 5; done
+  [ -z "$(es_pending)" ] || die "ExternalSecrets not synced after 5 min: $(es_pending | tr '\n' ' ')"
+  log "All ExternalSecrets synced"
+fi
