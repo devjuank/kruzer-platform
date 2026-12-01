@@ -11,4 +11,4 @@ vm:
 
 rke2:
   version: v1.36.6+rke2r2   # K8s 1.36: supported by EKS since 2026-06 (plan §3)
-  cni: canal                # pending decision D9 (canal | cilium)
+  cni: cilium               # decision D9: FQDN egress policies for agent pods (phase 4); same CNI on EKS

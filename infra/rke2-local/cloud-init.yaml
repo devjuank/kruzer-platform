@@ -1,0 +1,51 @@
+#cloud-config
+# Single-node RKE2 server, bootstrapped at first boot (plan §6, infra layer).
+# Template: infra/rke2-local/up.sh replaces __RKE2_VERSION__, __CNI__ and __VM_NAME__
+# with the values of clusters/<env>/infra.yaml before launching the VM.
+
+write_files:
+  # RKE2 server config, read by rke2-server on start.
+  - path: /etc/rancher/rke2/config.yaml
+    permissions: "0600"
+    content: |
+      write-kubeconfig-mode: "0600"
+      # No bundled ingress: Traefik is installed by Argo CD from the upstream chart,
+      # the same way in every environment (plan D8).
+      ingress-controller: none
+      cni: __CNI__
+      # Extra SANs on the API server certificate. The VM IP is appended at boot
+      # (runcmd below) so kubectl from the Mac can connect by IP. Keep this key last.
+      tls-san:
+        - __VM_NAME__
+
+  # Overrides for RKE2's bundled Cilium chart (only used when cni is cilium).
+  # Single node: one operator replica (the default 2 leaves one Pending forever).
+  # The chart keeps cni.chainingMode=portmap, so hostPort works (Traefik, plan D9).
+  - path: /var/lib/rancher/rke2/server/manifests/rke2-cilium-config.yaml
+    permissions: "0600"
+    content: |
+      apiVersion: helm.cattle.io/v1
+      kind: HelmChartConfig
+      metadata:
+        name: rke2-cilium
+        namespace: kube-system
+      spec:
+        valuesContent: |-
+          operator:
+            replicas: 1
+
+  # RKE2 binaries (kubectl, crictl) and admin kubeconfig for interactive shells in the VM.
+  - path: /etc/profile.d/rke2.sh
+    permissions: "0644"
+    content: |
+      export PATH="$PATH:/var/lib/rancher/rke2/bin"
+      export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+
+runcmd:
+  # The DHCP-assigned IP is only known at boot, so it can't be written above.
+  - echo "  - $(hostname -I | awk '{print $1}')" >> /etc/rancher/rke2/config.yaml
+  # Pinned version (the installer script itself only downloads that version's artifacts).
+  - curl -sfL https://get.rke2.io | INSTALL_RKE2_VERSION="__RKE2_VERSION__" sh -
+  # Blocks until the server reports ready, so `multipass launch` returns a working cluster.
+  - systemctl enable --now rke2-server
+  - ln -sf /var/lib/rancher/rke2/bin/kubectl /usr/local/bin/kubectl

@@ -4,7 +4,7 @@ Se ejecutan en orden, una por vez: implementar → verificar → commit (Convent
 Antes de cada commit: `make lint` (desde T3) y gitleaks sin hallazgos (el hook lo corre solo desde T1).
 Si una tarea toca el clúster, sus apps de Argo CD tienen que quedar `Synced` y `Healthy`.
 
-Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
+Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
 
 ---
 
@@ -28,7 +28,7 @@ Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
   - Verificar qué versiones menores de Kubernetes soporta EKS hoy y ajustar `rke2.version` si hace falta. Confirmar la opción de RKE2 para desactivar el Traefik incluido. Registrar el resultado en `plan.md`.
   - Verificar: `plan.md` §3 actualizado, con la fuente.
 
-- [ ] **T5 — `infra/rke2-local`: VM + RKE2 + contrato** (§1, §6)
+- [x] **T5 — `infra/rke2-local`: VM + RKE2 + contrato** (§1, §6)
   - `cloud-init.yaml` (RKE2 fijado, Traefik incluido desactivado, CNI según D9), `up.sh`, `down.sh` y targets `infra-up`, `infra-down` y `status`.
   - Verificar: nodo `Ready` con la versión fijada. **No** hay pods de `rke2-traefik`. Pods del CNI elegido `Running`. Existen `~/.kruzer/local/kubeconfig` (600) y `~/.kruzer/local/cluster.yaml` con `domain` e `ingressIP`. Un segundo `infra-up` no hace nada. `multipass stop kruzer && make infra-up` la vuelve a prender.
 

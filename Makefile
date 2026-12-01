@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help check-tools hooks config lint scan infra-up infra-down
+.PHONY: help check-tools hooks config lint scan infra-up infra-down status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -54,3 +54,7 @@ infra-up: ## Create or start the cluster of ENV and write the contract
 
 infra-down: ## Destroy the cluster of ENV
 	$(call infra_dispatch,down)
+
+status: ## Show nodes and pods of ENV (uses the infra contract)
+	@KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig kubectl get nodes -o wide
+	@KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig kubectl get pods -A
