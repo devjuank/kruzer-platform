@@ -70,7 +70,15 @@ for env_dir in clusters/*/; do
 
       echo "# ---- env=$env app=$app source=$i ${chart:-$path}@$rev" >&2
       if [ -n "$chart" ]; then
-        helm template "$release" "$chart" --repo "$repo" --version "$rev" --namespace "$ns" "${args[@]}"
+        # Retries: chart downloads hit transient network/CDN errors (seen in CI).
+        out="$work/out-$env-$app-$i.yaml"
+        for attempt in 1 2 3; do
+          helm template "$release" "$chart" --repo "$repo" --version "$rev" --namespace "$ns" "${args[@]}" > "$out" && break
+          [ "$attempt" = 3 ] && exit 1
+          echo "# retrying $chart@$rev (attempt $((attempt + 1))/3)" >&2
+          sleep $((attempt * 5))
+        done
+        cat "$out"
       elif [ "$repo" = "$repo_url" ]; then
         render_path "$path" "$release" "$ns" "${args[@]}"
       else
