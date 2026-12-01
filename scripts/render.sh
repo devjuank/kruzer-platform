@@ -43,7 +43,7 @@ for env_dir in clusters/*/; do
   cat "$root"; echo "---"
 
   # One line per Application: its name.
-  for app in $(yq -r 'select(.kind == "Application") | .metadata.name' "$root"); do
+  for app in $(yq ea -r '[select(.kind == "Application") | .metadata.name] | .[]' "$root"); do
     app_yaml="$work/app-$env-$app.yaml"
     yq "select(.kind == \"Application\" and .metadata.name == \"$app\")" "$root" > "$app_yaml"
     ns="$(yq -r '.spec.destination.namespace' "$app_yaml")"

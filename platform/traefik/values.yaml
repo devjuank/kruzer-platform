@@ -1,0 +1,21 @@
+# Traefik (upstream chart), common values for every environment (plan D8, §9).
+# How it is exposed differs per environment: clusters/<env>/overrides/traefik.yaml.
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+
+# Only the Kubernetes Ingress provider for now (Gateway API can come later).
+providers:
+  kubernetesCRD:
+    enabled: true
+  kubernetesIngress:
+    enabled: true
+
+accessLog:
+  enabled: true
+  format: json
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }

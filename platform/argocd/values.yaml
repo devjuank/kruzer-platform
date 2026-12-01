@@ -35,6 +35,10 @@ notifications:
   enabled: false
 
 server:
+  # UI at argocd.<domain> (global.domain), through Traefik.
+  ingress:
+    enabled: true
+    ingressClassName: traefik
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 256Mi }

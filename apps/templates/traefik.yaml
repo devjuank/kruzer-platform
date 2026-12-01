@@ -1,0 +1,30 @@
+{{- with .Values.components.traefik }}
+{{- if .enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: traefik
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "traefik") | nindent 8 }}
+        {{- with $.Values.cluster.ingressIP }}
+        # Environments without a load balancer publish the node IP in Ingress status.
+        valuesObject:
+          providers:
+            kubernetesIngress:
+              ingressEndpoint:
+                ip: {{ . | quote }}
+        {{- end }}
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "traefik") | nindent 2 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,25 @@
+# Local (single-node VM): Traefik listens on the node's ports 80/443 (hostPort,
+# supported by Cilium's portmap chaining) behind a ClusterIP Service. There is no
+# load balancer, so the Ingress status gets the VM IP (providers.kubernetesIngress.
+# ingressEndpoint.ip, injected by apps/templates/traefik.yaml from the infra contract).
+# Without an address, Argo CD keeps every Ingress (and its app) Progressing.
+ports:
+  web:
+    hostPort: 80
+  websecure:
+    hostPort: 443
+
+service:
+  spec:
+    type: ClusterIP
+
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: false
+
+# One node and fixed host ports: the old pod must go before the new one starts.
+updateStrategy:
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 0
