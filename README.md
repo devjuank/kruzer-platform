@@ -1,10 +1,10 @@
 # kruzer-platform
 
-Definición declarativa de la plataforma **Kruzer** (AI software factory). Este repo crea el clúster, instala Argo CD y, desde ahí, **Argo CD deploya todo lo demás desde Git** (GitOps).
+Declarative definition of the **Kruzer** platform (AI software factory). This repo creates the cluster, installs Argo CD and, from there, **Argo CD deploys everything else from Git** (GitOps).
 
-## Requisitos
+## Requirements
 
-Mac con Apple Silicon y 16 GB de RAM o más:
+A Mac with Apple Silicon and 16 GB of RAM or more:
 
 ```sh
 brew install --cask multipass
@@ -12,32 +12,36 @@ brew install kubectl helm yq jq gh gitleaks kubeconform shellcheck
 gh auth login
 ```
 
-Detalle en [Primeros pasos](docs/getting-started.md).
+Details in [Getting started](docs/getting-started.md).
 
-## Uso rápido
+## Quick start
 
 ```sh
-make hooks      # una vez por clon: gitleaks como hook de pre-commit
-make up         # crea o prende todo (idempotente)
-make verify     # checks de aceptación (✔/✘)
-make urls       # URLs de las UIs
-make down       # destruye el entorno
+make hooks      # once per clone: gitleaks as a pre-commit hook
+make up         # creates or starts everything (idempotent)
+make verify     # acceptance checks (✔/✘)
+make urls       # URLs of the UIs
+make down       # destroys the environment
 ```
 
-`make help` lista todos los comandos.
+`make help` lists every command.
 
-## Documentación
+## Documentation
 
-| Documento | Para qué |
+| Document | What for |
 |---|---|
-| [Primeros pasos](docs/getting-started.md) | Requisitos, primer `make up` y cómo comprobar que todo funciona |
-| [Operación](docs/operations.md) | Comandos, URLs y credenciales, unseal y reinicios, material sensible local |
-| [Configuración](docs/configuration.md) | Cómo está armado (dos capas), dónde cambiar cada cosa, cómo sumar un entorno |
-| [Secrets](docs/secrets.md) | Flujo OpenBao → External Secrets → Secret, convención de rutas |
-| [Troubleshooting](docs/troubleshooting.md) | Problemas conocidos y su arreglo |
-| [Arquitectura](docs/architecture.md) | Visión de Kruzer y registro de decisiones |
-| [Fases](specs/) | `spec.md`, `plan.md` y `tasks.md` de cada fase |
+| [Getting started](docs/getting-started.md) | Requirements, first `make up` and how to check that everything works |
+| [Operations](docs/operations.md) | Commands, URLs and credentials, unseal and restarts, local sensitive material |
+| [Configuration](docs/configuration.md) | How it is built (two layers), where to change each thing, how to add an environment |
+| [Secrets](docs/secrets.md) | OpenBao → External Secrets → Secret flow, path convention |
+| [Troubleshooting](docs/troubleshooting.md) | Known problems and their fix |
+| [Architecture](docs/architecture.md) | Kruzer's vision and decision record |
+| [Phases](specs/) | `spec.md`, `plan.md` and `tasks.md` of each phase |
 
-## Reglas
+## Rules
 
-Las reglas de trabajo y de seguridad están en [`CLAUDE.md`](CLAUDE.md) y aplican a personas y agentes. Lo esencial: todo cambio al clúster pasa por Git, y ningún valor de un secret se escribe en archivos, commits ni mensajes.
+The working and security rules are in [`CLAUDE.md`](CLAUDE.md) and apply to people and agents. The essentials: every change to the cluster goes through Git, and no secret value is written in files, commits or messages.
+
+## License
+
+No license is granted yet: all rights reserved. The code is public for reference.

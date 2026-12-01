@@ -1,4 +1,4 @@
-# kruzer-platform entry point. Two layers (specs/fase-0/plan.md §1):
+# kruzer-platform entry point. Two layers (specs/phase-0/plan.md §1):
 #   infra    → creates the cluster for ENV and writes the contract in ~/.kruzer/<env>/
 #   platform → bootstraps Argo CD; Argo CD deploys everything else from Git
 # Usage: make up [ENV=local]

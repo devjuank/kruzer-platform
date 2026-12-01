@@ -1,52 +1,52 @@
 # Troubleshooting
 
-Primer paso siempre: `make verify`. Cada ✘ indica qué componente revisar.
+Always the first step: `make verify`. Each ✘ tells you which component to look at.
 
-## Los nombres `*.nip.io` no resuelven
+## `*.nip.io` names do not resolve
 
-Algunos routers bloquean respuestas DNS que apuntan a IPs privadas (protección contra DNS rebinding). `make dns-check` lo detecta. Arreglo de una vez en macOS (solo afecta a `*.nip.io`):
+Some routers block DNS answers that point to private IPs (DNS rebinding protection). `make dns-check` detects it. One-time fix on macOS (it only affects `*.nip.io`):
 
 ```sh
 sudo mkdir -p /etc/resolver && echo 'nameserver 1.1.1.1' | sudo tee /etc/resolver/nip.io
 ```
 
-## Una app queda `Progressing` o `Degraded`
+## An app stays `Progressing` or `Degraded`
 
-- **`openbao` `Progressing`:** está sellado → `make unseal`. Ver [Operación](operations.md#openbao-unseal-y-reinicios).
-- **`secrets-demo` o `monitoring` `Degraded` después de un reinicio:** External Secrets todavía no resincronizó. Si OpenBao estaba sellado, `make unseal` lo abre y fuerza el resync. Si ya estaba abierto, External Secrets reintenta solo (puede tardar unos minutos).
-- **Otros casos:** `kubectl -n argocd get applications` y la UI de Argo CD muestran el recurso y el error.
+- **`openbao` `Progressing`:** it is sealed → `make unseal`. See [Operations](operations.md#openbao-unseal-and-restarts).
+- **`secrets-demo` or `monitoring` `Degraded` after a restart:** External Secrets has not resynced yet. If OpenBao was sealed, `make unseal` unseals it and forces the resync. If it was already unsealed, External Secrets retries on its own (it can take a few minutes).
+- **Other cases:** `kubectl -n argocd get applications` and the Argo CD UI show the resource and the error.
 
-## Cambié algo en Git y no se aplica
+## I changed something in Git and it is not applied
 
-Argo CD consulta Git cada 2-3 minutos. Si la app raíz no avanza de commit, revisar que el push llegó a `main` y que `make verify` muestre "Argo CD reads the repo".
+Argo CD polls Git every 2-3 minutes. If the root app does not move to the new commit, check that the push reached `main` and that `make verify` shows "Argo CD reads the repo".
 
-## Argo CD se rompió por un values inválido
+## Argo CD broke because of invalid values
 
-Si Argo CD no puede sincronizarse a sí mismo:
+If Argo CD cannot sync itself:
 
-1. Corregir el values, commit y push.
-2. `FORCE=1 make platform-up` lo reinstala desde el repo.
+1. Fix the values, commit and push.
+2. `FORCE=1 make platform-up` reinstalls it from the repo.
 
-`make lint` renderiza los values antes del commit para evitarlo.
+`make lint` renders the values before the commit to prevent it.
 
-## Cambió la IP de la VM
+## The VM IP changed
 
-`make up` actualiza el contrato y todos los hostnames. Si `kubectl` falla por el certificado de la API (que se generó con la IP anterior): `make down && make up`.
+`make up` updates the contract and every hostname. If `kubectl` fails because of the API certificate (generated with the old IP): `make down && make up`.
 
-## Falta memoria
+## Not enough memory
 
-La VM usa 10 GB ([`clusters/local/infra.yaml`](../clusters/local/infra.yaml)). Se puede probar con menos al crearla (`make up VM_MEMORY=8G`), pero las fases siguientes van a necesitar más. No conviene tener otras VMs grandes prendidas al mismo tiempo (`multipass list`).
+The VM uses 10 GB ([`clusters/local/infra.yaml`](../clusters/local/infra.yaml)). You can try with less when creating it (`make up VM_MEMORY=8G`), but the next phases will need more. Avoid running other large VMs at the same time (`multipass list`).
 
-## La deploy key
+## The deploy key
 
-- Si `make up` dice que la key tiene permisos de escritura: borrarla en GitHub (Settings → Deploy keys) y volver a correr.
-- Sin `gh` autenticado, `make up` imprime la clave **pública** para registrarla a mano.
+- If `make up` says the key has write access: delete it on GitHub (Settings → Deploy keys) and run again.
+- Without an authenticated `gh`, `make up` prints the **public** key so you can register it by hand.
 
-## La VM no arranca o RKE2 no responde
+## The VM does not start or RKE2 does not answer
 
 ```sh
 multipass list
 multipass exec kruzer -- sudo journalctl -u rke2-server --no-pager | tail -50
 ```
 
-Como último recurso: `make down && make up`. El estado de la plataforma está en Git y se recrea solo. Los datos de OpenBao (secrets cargados a mano) se pierden.
+As a last resort: `make down && make up`. The platform's state is in Git and is recreated on its own. OpenBao's data (secrets loaded by hand) is lost.

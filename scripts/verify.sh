@@ -3,7 +3,7 @@
 # Grows task by task: every task that touches the cluster adds its checks here.
 # Prints ✔/✘ per check and exits non-zero if any check fails. Never prints secrets.
 #
-# Spec acceptance criteria (specs/fase-0/spec.md) → where they are checked:
+# Spec acceptance criteria (specs/phase-0/spec.md) → where they are checked:
 #   1  make up from a clean machine        → process test (T19: make down && make up, then this script)
 #   2  make down destroys, make up recreates → process test (T19)
 #   3  make up is idempotent                → process test (T16: state snapshot before/after a second run)
