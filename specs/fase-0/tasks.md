@@ -34,7 +34,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
 
 ## Capa de plataforma
 
-- [ ] **T6 — Deploy key** (§6, D7)
+- [x] **T6 — Deploy key** (§6, D7)
   - Paso de deploy key en `bootstrap/bootstrap.sh`.
   - Verificar: `~/.kruzer/deploy-key` (600). `gh repo deploy-key list` la muestra como read-only. Un segundo run no la duplica. La clave privada no aparece en ninguna salida.
 
