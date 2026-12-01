@@ -28,7 +28,7 @@ state="$(vm_state)"
 case "$state" in
   Absent)
     log "Creating VM '$VM_NAME' (${VM_CPUS} CPU, ${VM_MEMORY} RAM, ${VM_DISK} disk) with RKE2 $RKE2_VERSION ($RKE2_CNI)"
-    rendered="$(mktemp -t kruzer-cloud-init)"
+    rendered="$(mktemp "${TMPDIR:-/tmp}/kruzer-cloud-init.XXXXXX")"
     trap 'rm -f "$rendered"' EXIT
     sed -e "s|__RKE2_VERSION__|$RKE2_VERSION|g" -e "s|__CNI__|$RKE2_CNI|g" -e "s|__VM_NAME__|$VM_NAME|g" \
       "$(dirname "$0")/cloud-init.yaml" > "$rendered"

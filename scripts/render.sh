@@ -11,7 +11,7 @@ source "$(dirname "$0")/lib.sh"
 require_tools helm yq git
 cd "$REPO_ROOT"
 
-work="$(mktemp -d -t kruzer-render)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/kruzer-render.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 # Fake contract values: documentation ranges, never a real host (RFC 2606/5737).
