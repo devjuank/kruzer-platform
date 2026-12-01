@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help check-tools hooks config lint scan infra-up infra-down platform-up status
+.PHONY: help check-tools hooks config lint scan infra-up infra-down platform-up urls dns-check status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -59,6 +59,28 @@ infra-down: ## Destroy the cluster of ENV
 
 platform-up: ## Bootstrap the platform on the cluster of ENV (Argo CD + GitOps)
 	@./bootstrap/bootstrap.sh
+
+urls: ## Print the URLs of the platform UIs of ENV
+	@d=$$(yq -e '.domain' $(KRUZER_HOME)/$(ENV)/cluster.yaml) || exit 1; \
+	echo ""; \
+	echo "  Argo CD:      http://argocd.$$d/   (user admin; make argocd-password)"; \
+	echo ""
+
+# Some routers drop public DNS answers that point to private IPs ("DNS rebinding
+# protection"), which breaks nip.io. Detect it and print the one-time fix.
+dns-check: ## Check that *.nip.io names of ENV resolve on this machine
+	@d=$$(yq -e '.domain' $(KRUZER_HOME)/$(ENV)/cluster.yaml) || exit 1; \
+	case "$$d" in *.nip.io) ;; *) echo "domain $$d is not nip.io: nothing to check"; exit 0;; esac; \
+	curl -s -o /dev/null --connect-timeout 5 "http://argocd.$$d/"; \
+	if [ $$? -eq 6 ]; then \
+		echo ""; \
+		echo "WARNING: nip.io names don't resolve here (likely your router's DNS rebinding protection)."; \
+		echo "One-time fix on macOS (only *.nip.io lookups go to 1.1.1.1):"; \
+		echo "  sudo mkdir -p /etc/resolver && echo 'nameserver 1.1.1.1' | sudo tee /etc/resolver/nip.io"; \
+		echo ""; \
+	else \
+		echo "nip.io resolves OK"; \
+	fi
 
 status: ## Show nodes and pods of ENV (uses the infra contract)
 	@KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig kubectl get nodes -o wide

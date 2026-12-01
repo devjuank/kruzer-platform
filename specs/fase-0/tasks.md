@@ -42,7 +42,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `platform/argocd/values.yaml` (con el health check de `Application`), `bootstrap/root-app.yaml`, chart `apps/` (`project.yaml` y `argocd.yaml` con el patrón de values comunes + overrides) y target `platform-up` (por ahora hasta este paso).
   - Verificar: apps `root` y `argocd` `Synced`/`Healthy`. Argo CD lee el repo por SSH. `bootstrap.sh` no usa nada de Multipass (solo el contrato). Dos runs seguidos no fallan. **Criterio 5**: commit que cambia `platform/argocd/values.yaml` → se aplica solo.
 
-- [ ] **T8 — Traefik upstream** (§9, D8)
+- [x] **T8 — Traefik upstream** (§9, D8)
   - `platform/traefik/values.yaml`, `clusters/local/overrides/traefik.yaml` (hostPort, `ingressEndpoint.ip`) y app `traefik`. Ingress de Argo CD en `argocd.<domain>`.
   - Verificar: `kubectl get ingress -A` muestra la IP en ADDRESS. `http://argocd.<IP>.nip.io` → 200. App `Synced`/`Healthy`. `make dns-check` funciona.
 
