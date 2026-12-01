@@ -73,7 +73,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - Chart local `platform/secret-stores/` (provider según `backend`; en esta fase solo se implementa `openbao`), override local y app (wave 0).
   - Verificar: `kubectl get clustersecretstore platform-secrets` → `Ready=True`. `helm template` con `backend: aws-secrets-manager` falla con "backend no implementado" (no se escribe a medias). App `Healthy`. Nota: `Ready` (store validated) no prueba por sí solo que ESO se loguee en OpenBao; la prueba de punta a punta es T14.
 
-- [ ] **T14 — Ejemplo de External Secrets** (§8, criterio 7)
+- [x] **T14 — Ejemplo de External Secrets** (§8, criterio 7)
   - `platform/secrets-demo/` (namespace `kruzer-demo`, `ExternalSecret` contra `platform-secrets`, refresh de 1m) y app (wave 1).
   - Verificar: existe el Secret `kruzer-demo/example`. Un valor nuevo en OpenBao se refleja en menos de 2 min (comparación por hash).
 
