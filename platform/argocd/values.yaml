@@ -42,7 +42,7 @@ server:
 controller:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { memory: 768Mi }
+    limits: { memory: 1Gi }
 
 repoServer:
   resources:
