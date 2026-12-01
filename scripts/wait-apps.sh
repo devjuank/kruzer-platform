@@ -13,11 +13,17 @@ apps_status() {
     | jq -r '.items[] | [.metadata.name, (.status.sync.status // "-"), (.status.health.status // "-")] | @tsv'
 }
 
-log "Waiting for every Application to be Synced and Healthy (timeout ${timeout}s)"
+# Argo CD polls Git every ~3 min: first wait until the root app has seen the
+# latest commit of the tracked branch, so we don't report success on an old state.
+revision="$(values_cfg '.repo.revision')"
+head="$(git -C "$REPO_ROOT" ls-remote origin "refs/heads/$revision" 2>/dev/null | cut -f1 || true)"
+root_at_head() { [ -z "$head" ] || [ "$(kubectl -n argocd get application root -o jsonpath='{.status.sync.revision}' 2>/dev/null)" = "$head" ]; }
+
+log "Waiting for every Application to be Synced and Healthy at ${head:0:7} (timeout ${timeout}s)"
 deadline=$((SECONDS + timeout))
 while :; do
   status="$(apps_status)"
-  if [ -n "$status" ] && ! grep -qvE $'\tSynced\tHealthy$' <<<"$status"; then
+  if root_at_head && [ -n "$status" ] && ! grep -qvE $'\tSynced\tHealthy$' <<<"$status"; then
     log "All Applications Synced and Healthy:"
     column -t <<<"$status" | sed 's/^/    /'
     exit 0

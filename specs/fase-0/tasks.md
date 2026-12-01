@@ -1,8 +1,15 @@
 # Fase 0 — Tareas
 
-Se ejecutan en orden, una por vez: implementar → verificar → commit (Conventional Commits) → push → marcar `[x]`.
-Antes de cada commit: `make lint` (desde T3) y gitleaks sin hallazgos (el hook lo corre solo desde T1).
-Si una tarea toca el clúster, sus apps de Argo CD tienen que quedar `Synced` y `Healthy`.
+Se ejecutan en orden, una por vez. **Cierre de cada tarea** (desde T9):
+
+1. Implementar, y sumar a `scripts/verify.sh` los checks de la tarea (los checks manuales pasan a ser repetibles).
+2. `make lint` en verde (gitleaks lo corre el hook en el commit).
+3. Commit (Conventional Commits) y push. Si la tarea toca el clúster: `make verify` en verde después de que Argo CD sincronice. `wait-apps.sh` espera a que la app raíz esté en el último commit.
+4. **CI en verde** en GitHub (`gh run watch`). Una tarea con el CI rojo no está terminada.
+5. Revisar `git status --ignored`: si la tarea genera archivos nuevos que no se deben commitear, agregarlos al `.gitignore`.
+6. Marcar `[x]`.
+
+Las tareas T1-T8 se cerraron antes de este proceso. Sus checks se sumaron a `verify.sh` y el CI roto de T7-T8 (`mktemp` de macOS) se corrigió en `9f9fc21`.
 
 Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
 
@@ -76,13 +83,13 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
 
 ## De punta a punta
 
-- [ ] **T16 — `make up` / `make down`** (§6)
-  - `make up` = `infra-up` + `platform-up` (deploy key → Argo CD → app raíz → OpenBao → wait → dns-check → urls). `scripts/wait-apps.sh`, `make argocd-password` (pbcopy) y aviso si el hook no está activo.
+- [ ] **T16 — `make up` / `make down` completos** (§6)
+  - `make up`, `make down` y `make verify` existen desde T8 (adelantados) y crecen con cada tarea. Acá se completan: paso de OpenBao en `make up`, `make argocd-password` y `make grafana-password` (pbcopy) y `urls` con todas las UIs.
   - Verificar: `make up` dos veces seguidas sin errores ni cambios (**criterio 3**). Con la VM apagada, `make up` la prende, hace el unseal y deja todo `Healthy`. `make platform-up` solo (con la infra ya arriba) también funciona.
 
-- [ ] **T17 — `make verify`** (§12)
-  - `scripts/verify.sh`.
-  - Verificar: todo ✔. Escalar Grafana a 0 a mano → ✘ y, después del self-heal de Argo CD, ✔ de nuevo.
+- [ ] **T17 — Revisión de `make verify`** (§12)
+  - `scripts/verify.sh` ya existe y cubre cada tarea. Acá se revisa que cubra todos los criterios de aceptación medibles y que también detecte fallas.
+  - Verificar: todo ✔. Pruebas negativas: borrar un recurso que Argo CD no repara (por ejemplo, el Secret del repo) → ✘, y `make up` lo repara → ✔. Escalar un deployment a 0 → Argo CD lo restaura (self-heal) y `verify` queda en ✔.
 
 - [ ] **T18 — README** (spec §6)
   - Requisitos, las dos capas y sus comandos (`up`, `down`, `infra-*`, `platform-*`), unseal y reinicio de la VM, URLs y credenciales (sin imprimirlas), estructura, cómo cambiar la config, cómo se sumaría un entorno nuevo (EKS: qué archivos crear) y troubleshooting (nip.io, OpenBao sellado, cambio de IP, memoria).

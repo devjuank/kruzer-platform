@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Acceptance checks of the running environment (plan §12). Run with `make verify`.
+# Grows task by task: every task that touches the cluster adds its checks here.
+# Prints ✔/✘ per check and exits non-zero if any check fails. Never prints secrets.
+# shellcheck source=scripts/lib.sh
+source "$(dirname "$0")/lib.sh"
+require_tools kubectl jq yq curl
+set +e   # a failing check must not stop the others
+
+export KUBECONFIG="$KUBECONFIG_FILE"
+PROVIDER="$(cluster_cfg '.provider')"
+DOMAIN="$(cluster_cfg '.domain')"
+INGRESS_IP="$(cluster_cfg '.ingressIP // ""')"
+REPO_URL="$(values_cfg '.repo.url')"
+REPO_SLUG="$(sed -E 's#^git@github\.com:##; s#\.git$##' <<<"$REPO_URL")"
+REVISION="$(values_cfg '.repo.revision')"
+
+failed=0
+pass() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
+fail() { printf '  \033[31m✘\033[0m %s\n' "$1"; failed=1; }
+warn_check() { printf '  \033[33m!\033[0m %s\n' "$1"; }
+
+# check <description> <function> [tries]: retries every 5s.
+check() {
+  local desc=$1 fn=$2 tries=${3:-1} i
+  for ((i = 1; i <= tries; i++)); do
+    if "$fn" >/dev/null 2>&1; then pass "$desc"; return; fi
+    ((i < tries)) && sleep 5
+  done
+  fail "$desc"
+}
+
+# GET http://<name>.<domain><path>; prints the status code. When the environment
+# has an ingress IP, --resolve skips DNS so a local DNS problem can't hide the
+# cluster's real state (DNS is checked separately).
+http_code() {
+  local name=$1 path=$2 resolve=()
+  [ -n "$INGRESS_IP" ] && resolve=(--resolve "$name.$DOMAIN:80:$INGRESS_IP")
+  curl -s -o /dev/null -w '%{http_code}' --max-time 5 ${resolve[@]+"${resolve[@]}"} "http://$name.$DOMAIN$path"
+}
+
+app_status() { kubectl -n argocd get application "$1" -o jsonpath='{.status.sync.status}/{.status.health.status}'; }
+
+# --- Infra contract (T5) ------------------------------------------------------
+contract_files()  { [ "$(stat -f '%Lp' "$KUBECONFIG_FILE" 2>/dev/null || stat -c '%a' "$KUBECONFIG_FILE")" = 600 ] && [ -f "$CLUSTER_FILE" ]; }
+api_ready()       { kubectl get --raw /readyz; }
+nodes_ready()     { ! kubectl get nodes --no-headers | awk '{print $2}' | grep -qv '^Ready$'; }
+k8s_minor()       { kubectl version -o json | jq -e '.serverVersion.minor | startswith("36")'; }
+cilium_ready()    { kubectl -n kube-system rollout status ds/cilium --timeout=5s; }
+no_rke2_traefik() { ! kubectl -n kube-system get deploy,ds -o name | grep -q 'rke2-traefik'; }
+system_pods_ok()  { [ -z "$(kubectl get pods -A --no-headers --field-selector=status.phase!=Running,status.phase!=Succeeded)" ]; }
+
+echo "Infra ($PROVIDER, env=$ENV)"
+check "contract present (kubeconfig 600 + cluster.yaml)" contract_files
+check "Kubernetes API ready" api_ready
+check "all nodes Ready" nodes_ready
+check "Kubernetes 1.36 (supported by EKS)" k8s_minor
+check "CNI Cilium running" cilium_ready
+if [ "$PROVIDER" = rke2-local ]; then
+  check "RKE2's bundled Traefik is disabled" no_rke2_traefik
+fi
+check "all pods Running or Completed" system_pods_ok 6
+
+# --- GitOps: Argo CD (T6, T7) -----------------------------------------------------
+deploy_key_ro()   { gh api "repos/$REPO_SLUG/keys" --jq ".[] | select(.key == \"$(cut -d' ' -f1,2 "$KRUZER_HOME/deploy-key.pub")\") | .read_only" | grep -qx true; }
+repo_secret()     { kubectl -n argocd get secret repo-kruzer-platform -o jsonpath='{.metadata.labels.argocd\.argoproj\.io/secret-type}' | grep -qx repository; }
+repo_connected()  { kubectl -n argocd get application root -o jsonpath='{.status.sync.revision}' | grep -qE '^[0-9a-f]{40}$'; }
+root_at_head()    {
+  local head
+  head="$(git -C "$REPO_ROOT" ls-remote origin "refs/heads/$REVISION" | cut -f1)"
+  [ -n "$head" ] && [ "$(kubectl -n argocd get application root -o jsonpath='{.status.sync.revision}')" = "$head" ]
+}
+all_apps_ok()     {
+  local s
+  s="$(kubectl -n argocd get applications -o json | jq -r '.items[] | "\(.status.sync.status)/\(.status.health.status)"')"
+  [ -n "$s" ] && ! grep -qv '^Synced/Healthy$' <<<"$s"
+}
+argocd_self()     {
+  [ "$(app_status argocd)" = Synced/Healthy ] &&
+  kubectl -n argocd get deploy argocd-server -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}' | grep -q '^argocd:'
+}
+
+echo "GitOps (Argo CD)"
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  check "deploy key registered on GitHub, read-only" deploy_key_ro
+else
+  warn_check "deploy key on GitHub not checked (gh not authenticated)"
+fi
+check "repository secret present" repo_secret
+check "Argo CD reads the repo" repo_connected
+check "root app is at the latest commit of $REVISION" root_at_head 36
+check "Argo CD manages itself (argocd app owns its resources)" argocd_self
+check "every Application Synced and Healthy" all_apps_ok 36
+
+# --- Ingress (T8) ----------------------------------------------------------------
+ingress_address() {
+  local want=${INGRESS_IP:-.} addrs
+  addrs="$(kubectl get ingress -A -o json | jq -r '.items[] | (.status.loadBalancer.ingress // [] | map(.ip // .hostname) | join(","))')"
+  [ -n "$addrs" ] && ! grep -qvE "$want" <<<"$addrs"
+}
+argocd_ui()     { [ "$(http_code argocd /)" = 200 ]; }
+traefik_ready() { kubectl -n traefik rollout status deploy/traefik --timeout=5s; }
+default_class() { kubectl get ingressclass traefik -o jsonpath='{.metadata.annotations.ingressclass\.kubernetes\.io/is-default-class}' | grep -qx true; }
+
+echo "Ingress (Traefik)"
+check "Traefik running" traefik_ready
+check "IngressClass traefik is the default" default_class
+check "every Ingress has an address${INGRESS_IP:+ ($INGRESS_IP)}" ingress_address 12
+check "Argo CD UI → 200 (http://argocd.$DOMAIN/)" argocd_ui 6
+
+echo "Access from this machine"
+if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
+  pass "*.$DOMAIN resolves"
+else
+  warn_check "*.$DOMAIN doesn't resolve here (not a cluster problem): run 'make dns-check'"
+fi
+
+echo
+if ((failed)); then echo "verify FAILED"; exit 1; fi
+echo "verify OK"

@@ -12,12 +12,26 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help check-tools hooks config lint scan infra-up infra-down platform-up urls dns-check status
+.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up urls dns-check status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "  ENV=$(ENV)   (environments: $$(ls clusters | tr '\n' ' '))"
+
+# ---- Whole environment ---------------------------------------------------------
+
+up: check-tools infra-up platform-up ## Create/start the whole environment of ENV (infra + platform); idempotent
+	@git config core.hooksPath | grep -qx .githooks || echo "! gitleaks pre-commit hook not enabled: run 'make hooks'"
+	@$(MAKE) --no-print-directory dns-check
+	@$(MAKE) --no-print-directory urls
+
+down: infra-down ## Destroy the whole environment of ENV
+
+verify: ## Run the acceptance checks against the running environment of ENV (✔/✘)
+	@./scripts/verify.sh
+
+# ---- Tools and repo hygiene ------------------------------------------------------
 
 check-tools: ## Check that the required local tools are installed
 	@missing=""; for t in $(TOOLS); do command -v $$t >/dev/null 2>&1 || missing="$$missing $$t"; done; \
