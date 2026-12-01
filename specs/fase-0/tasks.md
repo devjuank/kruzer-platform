@@ -18,7 +18,7 @@ Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
   - `clusters/local/infra.yaml`, `clusters/local/values.yaml`, `scripts/lib.sh` y Makefile con `help`, `check-tools`, `hooks`, `config` y el despacho por `ENV` a `infra/<provider>/`.
   - Verificar: `make help` lista los targets. `make config ENV=local` muestra la config resuelta. `make infra-up ENV=eks` falla con "proveedor no implementado". `make check-tools` pasa o dice qué falta.
 
-- [ ] **T3 — Lint y CI** (§11)
+- [x] **T3 — Lint y CI** (§11)
   - `scripts/lint.sh` (YAML, shellcheck, versiones fijadas, chequeo de portabilidad; el render de charts se suma en cada tarea), `make lint` y `.github/workflows/ci.yml`.
   - Verificar: `make lint` pasa. Un `latest` de prueba lo hace fallar, igual que un `helm.cattle.io` de prueba en `platform/`. Después del push, el CI queda en verde.
 

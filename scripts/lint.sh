@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Static checks for the whole repo (plan §11). Run with `make lint`; the CI runs the same.
+# Each check prints ✔/✘; the script exits non-zero if any check fails.
+# shellcheck source=scripts/lib.sh
+source "$(dirname "$0")/lib.sh"
+cd "$REPO_ROOT"
+
+failed=0
+pass() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
+fail() { printf '  \033[31m✘\033[0m %s\n' "$1"; failed=1; }
+
+# Files tracked by Git or new and not ignored (so the check also covers uncommitted work).
+repo_files() { git ls-files --cached --others --exclude-standard -- "$@" | sort -u; }
+
+# --- 1. YAML parses ----------------------------------------------------------
+# Helm templates (*/templates/*) contain Go templating and are checked by rendering (step 4).
+yaml_ok=1
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  yq -e 'true' "$f" >/dev/null 2>&1 || { fail "invalid YAML: $f"; yaml_ok=0; }
+done < <(repo_files '*.yaml' '*.yml' | grep -v '/templates/')
+[ "$yaml_ok" = 1 ] && pass "YAML files parse"
+
+# --- 2. Shell scripts ----------------------------------------------------------
+# (no mapfile: macOS ships bash 3.2)
+shell_files=()
+while IFS= read -r f; do [ -f "$f" ] && shell_files+=("$f"); done \
+  < <(repo_files 'scripts/*.sh' 'infra/*.sh' 'bootstrap/*.sh' '.githooks/*')
+if [ ${#shell_files[@]} -eq 0 ] || shellcheck -x "${shell_files[@]}"; then
+  pass "shellcheck (${#shell_files[@]} files)"
+else
+  fail "shellcheck"
+fi
+
+# --- 3. Pinned versions (CLAUDE.md: nothing floating) -------------------------
+pin_ok=1
+for env_dir in clusters/*/; do
+  values="$env_dir/values.yaml"
+  [ -f "$values" ] || continue
+  # Every component that pulls from an external repo must pin a non-floating version.
+  while IFS=$'\t' read -r name version; do
+    case "$version" in
+      ""|null|latest|HEAD|main|master|"*") fail "$values: component '$name' has no pinned version ('$version')"; pin_ok=0 ;;
+    esac
+  done < <(yq -r '.components | to_entries[] | select(.value.repo) | [.key, (.value.version // "")] | @tsv' "$values")
+done
+for infra in clusters/*/infra.yaml; do
+  [ -f "$infra" ] || continue
+  case "$(yq -r '.rke2.version // "none"' "$infra")" in
+    ""|latest|stable|null) fail "$infra: floating RKE2 version"; pin_ok=0 ;;
+  esac
+done
+# Floating image tags or revisions anywhere in the manifests we own.
+if repo_files '*.yaml' '*.yml' | xargs -r grep -nE '(:latest\b|tag:\s*"?latest"?|targetRevision:\s*"?HEAD"?)' 2>/dev/null; then
+  fail "floating tag/revision found (see lines above)"; pin_ok=0
+fi
+[ "$pin_ok" = 1 ] && pass "versions pinned"
+
+# --- 4. Rendered manifests -----------------------------------------------------
+# Extended task by task as components are added (apps/ chart, platform/*).
+if [ -f scripts/render.sh ]; then
+  if "$REPO_ROOT/scripts/render.sh" | kubeconform -strict -summary -kubernetes-version 1.36.0 \
+      -schema-location default \
+      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'; then
+    pass "rendered manifests validate (kubeconform)"
+  else
+    fail "rendered manifests (kubeconform)"
+  fi
+fi
+
+# --- 5. Portability: nothing provider-specific in the platform layer (plan §4) -
+platform_paths=(apps bootstrap platform)
+for env_dir in clusters/*/; do platform_paths+=("$env_dir/values.yaml" "$env_dir/overrides"); done
+existing=()
+for p in "${platform_paths[@]}"; do [ -e "$p" ] && existing+=("$p"); done
+if [ ${#existing[@]} -gt 0 ] && grep -rnE 'helm\.cattle\.io|multipass|/var/lib/rancher' "${existing[@]}"; then
+  fail "provider-specific reference in the platform layer (see lines above; it belongs in infra/)"
+else
+  pass "platform layer is provider-agnostic"
+fi
+
+echo
+if ((failed)); then echo "lint FAILED"; exit 1; fi
+echo "lint OK"

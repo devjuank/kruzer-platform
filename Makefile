@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help check-tools hooks config infra-up infra-down
+.PHONY: help check-tools hooks config lint scan infra-up infra-down
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -33,6 +33,13 @@ config: ## Show the resolved (non-sensitive) config of ENV
 	@echo "# $(CLUSTER_DIR)/infra.yaml"; yq '.' $(CLUSTER_DIR)/infra.yaml
 	@echo ""; echo "# $(CLUSTER_DIR)/values.yaml"; yq '.' $(CLUSTER_DIR)/values.yaml
 	@echo ""; echo "# local material: $(KRUZER_HOME)/$(ENV)/"
+
+lint: ## Static checks: YAML, shellcheck, pinned versions, manifests, portability
+	@./scripts/lint.sh
+
+scan: ## Scan the whole Git history and the working tree for secrets (gitleaks)
+	@gitleaks git --redact --no-banner --config .gitleaks.toml --exit-code 1 .
+	@gitleaks dir --redact --no-banner --config .gitleaks.toml --exit-code 1 .
 
 # ---- Infra layer: dispatched to infra/<provider>/ ----------------------------
 
