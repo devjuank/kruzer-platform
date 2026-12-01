@@ -34,7 +34,10 @@ Construir una AI software factory propia sobre una plataforma de desarrollo (IDP
   - Lo propio (el diferencial) va en el **MCP de la plataforma** (como plugin de Backstage o servicio aparte que lee el catálogo) y en el **runtime de agentes**.
   - Templates propios a escribir: por ejemplo, un servicio en Go y un frontend.
 - **Clúster: RKE2** (en una VM local para empezar, cerca de producción). Destino probable en producción: EKS. Las diferencias entre entornos (storage, load balancer, IAM) se guardan en overlays por entorno.
-- **Ingress: Traefik**, el mismo en todos los entornos (en EKS va detrás de un load balancer de AWS). Así el ingress deja de ser una diferencia entre clústeres.
+- **Ingress: Traefik upstream (chart oficial, vía Argo CD) en todos los entornos.** En RKE2 se desactiva el ingress incluido (`ingress-controller: none`), porque se configura con recursos propios de RKE2 que no existen en EKS. En local usa hostPort; en EKS, un Service LoadBalancer detrás de un NLB. Solo cambian los values.
+- **CNI: Cilium**, en local (`rke2-cilium`) y en EKS. Permite network policies por dominio (FQDN) de forma nativa, que es lo que necesita el aislamiento de los agentes, y trae Hubble.
+- **Storage**: local-path-provisioner en local (toggle por entorno); EBS CSI como addon en EKS.
+- **Versión de Kubernetes alineada con EKS** (1.36) y **arm64 en todos lados**: Apple Silicon en local y Graviton en EKS. Las imágenes propias se construyen multi-arch.
 
 - **Harness de los agentes de background: agnóstico, con Claude Code por defecto.**
   - El harness corre adentro del pod y el runtime es todo lo de afuera. El runtime no sabe qué harness corre.
@@ -74,10 +77,56 @@ Construir una AI software factory propia sobre una plataforma de desarrollo (IDP
   - **Backstage hace de portal de entrada**, con accesos de un clic a cada herramienta (estilo Okta).
   - Por qué Keycloak: es el estándar open source (lo usan CERN, Cisco, Bosch, Zalando y otros). Alternativas evaluadas: Zitadel (Go, moderno, menor adopción), Ory (Go, modular, más trabajo de armado), Authentik (portal lindo, empresas medianas) y Dex (solo un puente). Como todo pasa por OIDC, cambiar de proveedor (por ejemplo, a Okta) no toca a los servicios.
 
+## Estado de las fases
+| Fase | Estado | Notas |
+|---|---|---|
+| 0. Base | **Terminada (2026-12-01)** | 20 tareas, 12 criterios cumplidos. `make up` desde cero en ~9 min, sin pasos manuales e idempotente; `make verify` con 55 checks; gitleaks limpio en todo el historial. Detalle en `kruzer-platform/specs/fase-0/plan.md` §14 |
+| 1. Plataforma mínima | En spec | Backstage, template Go agent-ready, MCP de la plataforma v1 |
+
+### Decisiones de arquitectura tomadas en la fase 0
+Detalle en `kruzer-platform/specs/fase-0/plan.md` y `kruzer-platform/docs/`.
+- **Dos capas con un contrato.** La capa de **infra** crea el clúster (hoy `infra/rke2-local/`; en el futuro `infra/eks/` con Terraform/OpenTofu) y deja en `~/.kruzer/<env>/` un `kubeconfig` y un `cluster.yaml` (dominio e IP de ingress). La capa de **plataforma** (bootstrap + Argo CD) solo lee ese contrato y no sabe si el clúster es RKE2 o EKS. Sumar EKS es escribir una capa de infra nueva que cumpla el contrato, más `clusters/eks/`.
+- **Configuración por entorno**: `clusters/<env>/infra.yaml` (VM, RKE2, CNI), `clusters/<env>/values.yaml` (repo, versiones, componentes prendidos) y `clusters/<env>/overrides/<componente>.yaml`. Los values comunes viven en `platform/<componente>/values.yaml`.
+- **App of apps** (`apps/`): una Application de Argo CD por componente, con un toggle `enabled`. Argo CD se gestiona a sí mismo y espera la salud de las apps hijas (sync waves reales).
+- **Secrets**: un único `ClusterSecretStore` neutro, **`platform-secrets`**. Ningún `ExternalSecret` nombra el backend. Rutas: `platform/<namespace>/<nombre>` para la plataforma y `services/<servicio>/<nombre>` para los servicios (mismas rutas en OpenBao y en AWS Secrets Manager).
+- **OpenBao** (solo local): standalone con **pebbledb**, 1 key share, init y unseal automatizados por script. Las keys y el root token quedan en `~/.kruzer/local/`.
+- **Lint de portabilidad**: `make lint` falla si aparece algo específico de RKE2 o de Multipass fuera de `infra/`, y si hay una imagen o un chart sin versión fijada.
+- **Documentación por tema en `docs/`** (getting-started, operations, configuration, secrets, troubleshooting), lista para TechDocs.
+
+### Aprendizajes de la fase 0
+- **Hábitos que funcionaron**: `make verify` desde temprano y creciendo por tarea; el CI en verde como parte del cierre de cada tarea; idempotencia estricta.
+- **Compatibilidad**: los scripts corren en macOS (bash 3.2, sin `mapfile`) y en Linux (el CI).
+- **Bug sutil**: `grep -q` después de un pipe, con `pipefail`, puede hacer fallar un check al azar.
+- **ESO**: después de un sellado de OpenBao reintenta con backoff de hasta ~16 min; tras el unseal hay que forzar el resync.
+- **Argo CD** consulta Git cada 2-3 min: los checks tienen que esperar a que la app raíz esté en el último commit.
+- La IP de la VM cambia al recrearla; todo se ajusta solo con nip.io y el contrato.
+- **Capacidad**: la Mac tiene 16 GB, la VM 10 GB y la fase 0 usa ~5,5 GB. Backstage + Postgres (fase 1) entra; LiteLLM y los pods de agentes (fase 2) entran justo; Temporal, Langfuse (con ClickHouse), Loki y Tempo (fase 3) **no entran**. Decisión pendiente **antes de la fase 2**: perfil liviano, o un entorno de desarrollo en la nube.
+- **Root token de OpenBao**: hoy queda en `~/.kruzer/`. Buena práctica: revocarlo después del bootstrap y regenerarlo solo cuando haga falta. Revisar en la fase 4.
+- Siguen fuera de alcance: TLS, persistencia de métricas y backups.
+
+## Entornos
+| Entorno | Dónde | Para qué | Cuándo |
+|---|---|---|---|
+| **Local** | RKE2 en una VM con Multipass | Desarrollar la plataforma; los servicios que se construyen también se pueden deployar ahí | Fase 0 |
+| **Staging** | EKS | Probar cambios en condiciones de producción antes de promover | Cuando haya algo productivo que proteger |
+| **Producción** | EKS | Servicios reales | Cuando haya servicios para usuarios |
+
+- **El repo se diseña para varios entornos desde la fase 0**: una base común y overlays o values por entorno. Lo que cambia entre entornos se aísla ahí y la base no asume nada de RKE2.
+- **Diferencias esperadas entre local y EKS**, que cada fase tiene que tener en cuenta:
+  - **Secrets**: OpenBao en local; AWS Secrets Manager en EKS (mismo External Secrets y mismas rutas).
+  - **Identidad en la nube**: no existe en local; EKS Pod Identity en EKS.
+  - **Ingress y DNS**: Traefik upstream con hostPort y nip.io en local; Traefik detrás de un NLB, con dominio real y cert-manager (o ACM), en EKS.
+  - **Storage**: local-path-provisioner en local; EBS CSI en EKS.
+  - **Bases de datos** (desde la fase 1): Postgres en el clúster en local; RDS o Postgres con operador en EKS (por decidir).
+  - **Object storage** (Loki, Langfuse, conversaciones de agentes): a decidir en local; S3 en EKS.
+  - **Aislamiento de agentes** (fases 2 y 4): gVisor necesita configurar los nodos (en EKS, con AMIs o node groups dedicados), y las network policies las resuelve Cilium, elegido como CNI en ambos entornos (incluye políticas por dominio). Kata con Firecracker en AWS requiere instancias bare metal.
+- **Riesgo**: local y EKS nunca son idénticos. Por eso staging existe en EKS y no en local.
+- **Costo**: EKS cobra el control plane por clúster más los nodos; staging y producción duplican ese costo. Se crean solo cuando haga falta.
+
 ## Plan de la base (infra)
 Principio: el Makefile solo crea el clúster y hace el bootstrap. Todo lo demás lo deploya **Argo CD por GitOps** desde un repo.
-1. **Clúster RKE2 + Traefik** (con el bootstrap del Makefile). Según Juank, la última versión de RKE2 ya trae Traefik incluido; hay que confirmarlo en la versión que se instale.
-2. **Argo CD** (instalado por el Makefile, apuntando al repo de GitOps).
+1. **Clúster RKE2 + Cilium** (capa de infra, Makefile). El ingress incluido en RKE2 se desactiva.
+2. **Argo CD** (bootstrap con `helm template`, después se gestiona a sí mismo), y Traefik upstream vía Argo.
 3. **External Secrets Operator + OpenBao** vía Argo, para el token o la GitHub App y las credenciales.
 4. **Prometheus + Grafana** vía Argo (kube-prometheus-stack). Tempo y el OTel Collector se suman después.
 5. **Keycloak** vía Argo (con su Postgres), con GitHub como proveedor de login.
@@ -258,7 +307,7 @@ Los agentes ejecutan código que ellos mismos generan y dependencias bajadas de 
 - **Pod endurecido (siempre)**: sin root ni privilegios, sin escalar privilegios, filesystem de solo lectura salvo la carpeta de trabajo, y límites de CPU y memoria (security context).
 - **Red cerrada por defecto (siempre)**: base común para todo pod de agente: LiteLLM, el MCP gateway, GitHub y los registries de paquetes. Lo demás se abre solo si el agente lo declara.
   - LiteLLM controla las llamadas a modelos. Las network policies son las paredes que obligan a pasar por esa puerta (el agente no puede llamar directo a la API de un proveedor).
-  - Las network policies de K8s trabajan con IPs, no dominios. Para permitir "solo github.com" hace falta un proxy de salida o Cilium.
+  - Las network policies de K8s trabajan con IPs, no dominios. Para permitir "solo github.com" se usan las políticas FQDN de **Cilium**, que ya es el CNI elegido.
 - **Token de GitHub de corta vida por run.**
 - **gVisor**: kernel en espacio de usuario entre el contenedor y el nodo, para que un código malicioso no escape por una falla del kernel. Se instala en los nodos y se activa con un RuntimeClass.
   - **Es un flag por agente en su definición. Arranca apagado por defecto, y más adelante pasa a estar prendido por defecto.**
