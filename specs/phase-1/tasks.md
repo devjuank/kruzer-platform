@@ -17,7 +17,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
 ## PR 0 — `kruzer-platform` · `phase-1/english`
 
-- [ ] **T0 — Switch the repo to English** (spec "Task 0")
+- [x] **T0 — Switch the repo to English** (spec "Task 0")
   - `git mv specs/fase-0 specs/phase-0` and `git mv specs/fase-1 specs/phase-1`. Fix every reference (`grep -rn "fase-"`: Makefile, scripts, docs, specs, `docs/architecture.md`).
   - Translate `README.md`, `docs/*.md` (including `architecture.md`), `specs/phase-0/{spec,plan,tasks}.md`, and every comment and message in scripts and YAML. Preserve structure, links, tables and decisions. No summarizing.
   - Commit the new `CLAUDE.md` (already in the working tree) and the English `specs/phase-1/spec.md`, plus this `plan.md` and `tasks.md` once approved.
