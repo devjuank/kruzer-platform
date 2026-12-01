@@ -24,7 +24,7 @@ Referencias: `plan.md` §N. **Bloqueante antes de T5: decidir el CNI (D9).**
 
 ## Capa de infra (RKE2 local)
 
-- [ ] **T4 — Confirmar versiones contra EKS** (§3, §10)
+- [x] **T4 — Confirmar versiones contra EKS** (§3, §10)
   - Verificar qué versiones menores de Kubernetes soporta EKS hoy y ajustar `rke2.version` si hace falta. Confirmar la opción de RKE2 para desactivar el Traefik incluido. Registrar el resultado en `plan.md`.
   - Verificar: `plan.md` §3 actualizado, con la fuente.
 

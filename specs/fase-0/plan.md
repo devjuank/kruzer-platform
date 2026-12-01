@@ -53,7 +53,7 @@ Consultadas el 2026-12-01.
 | Componente | Versión | Dónde se define |
 |---|---|---|
 | Ubuntu (VM) | 24.04 LTS arm64 | `clusters/local/infra.yaml` |
-| RKE2 | `v1.36.6+rke2r2` | `clusters/local/infra.yaml`. **Condición**: la versión menor de Kubernetes tiene que estar soportada por EKS (§10). Si EKS todavía no soporta la 1.36, se baja a la última 1.35 de RKE2. Se verifica en T5. |
+| RKE2 | `v1.36.6+rke2r2` | `clusters/local/infra.yaml`. **Verificado en T4**: EKS soporta Kubernetes 1.36 desde el 2026-06-02 (plataforma `eks.3`; [anuncio de AWS](https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-eks-distro-kubernetes-version-1-36)). Con 14 meses de soporte estándar, el fin estimado es agosto de 2027: antes de pasar a producción, revisar la [página de versiones de EKS](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html) y subir las dos capas juntas. |
 | Traefik (chart `traefik`) | `42.4.3` | `clusters/local/values.yaml`. La v43.0.0 salió hace una semana y es un major nuevo: se espera. |
 | Argo CD (chart `argo-cd`) | `10.20.2` (Argo CD `v3.6.3`) | `clusters/local/values.yaml` |
 | local-path-provisioner | `v0.0.37` | `clusters/local/values.yaml` |
@@ -157,7 +157,7 @@ El owner del repo aparece solo en `repo.url`. El registry (GHCR) se suma acá en
 
 **Capa de infra** (`make infra-up ENV=local` → `infra/rke2-local/up.sh`):
 1. Si la VM no existe, la crea con `multipass launch` y el cloud-init renderizado con la versión de RKE2 y el CNI. Si existe y está apagada, la prende. Si está corriendo, no hace nada.
-2. cloud-init: instala RKE2 fijado, **desactiva el Traefik incluido** (se confirma en T5 si la opción es `disable: [rke2-traefik]` o `ingress-controller: none`), configura el CNI y agrega la IP a `tls-san`.
+2. cloud-init: instala RKE2 fijado, **desactiva el Traefik incluido con `ingress-controller: none`** (confirmado en T4 en la [documentación de RKE2](https://docs.rke2.io/networking/networking_services): RKE2 no instala ningún ingress controller; se prefiere a `disable: rke2-traefik`, que según reportes de la comunidad deja un job de CRDs suelto), configura el CNI y agrega la IP a `tls-san`. Los CRDs de Traefik los instala el chart upstream.
 3. Escribe `~/.kruzer/local/kubeconfig` (600) y `~/.kruzer/local/cluster.yaml` (`domain: <IP>.nip.io`, `ingressIP: <IP>`).
 
 `make infra-down ENV=local`: `multipass delete --purge` y borra `~/.kruzer/local/` salvo la deploy key.
