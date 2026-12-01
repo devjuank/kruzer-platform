@@ -1,0 +1,25 @@
+# External Secrets Operator, common values for every environment (plan §8).
+# Workloads only read Kubernetes Secrets; ESO reads the backend (OpenBao locally,
+# AWS Secrets Manager on EKS) through the ClusterSecretStore "platform-secrets".
+
+installCRDs: true
+
+# Fixed name: the OpenBao role (and, on EKS, the Pod Identity association) is
+# bound to the service account external-secrets/external-secrets.
+serviceAccount:
+  create: true
+  name: external-secrets
+
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+webhook:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+certController:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

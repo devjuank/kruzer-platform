@@ -37,6 +37,7 @@ syncPolicy:
   syncOptions:
     - CreateNamespace=true
     - ServerSideApply=true
+    - RespectIgnoreDifferences=true   # fields in ignoreDifferences are not overwritten on sync
   retry:
     limit: 10
     backoff:

@@ -156,6 +156,22 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
   check "seed paths exist (values not shown)" bao_seeded
 fi
 
+# --- External Secrets Operator (T12) ----------------------------------------------
+if [ "$(values_cfg '.components.externalSecrets.enabled')" = true ]; then
+  eso_crds()     { for c in externalsecrets clustersecretstores secretstores; do kubectl get crd "$c.external-secrets.io" || return 1; done; }
+  eso_ready()    { for d in external-secrets external-secrets-webhook external-secrets-cert-controller; do kubectl -n external-secrets rollout status "deploy/$d" --timeout=5s || return 1; done; }
+  eso_sa()       { kubectl -n external-secrets get serviceaccount external-secrets; }
+  eso_webhook()  { kubectl get validatingwebhookconfiguration -o json | jq -e '[.items[] | select(.metadata.name | test("externalsecret|secretstore")) | .webhooks[].clientConfig.caBundle // empty] | length > 0'; }
+  eso_app_ok()   { [ "$(app_status external-secrets)" = Synced/Healthy ]; }
+
+  echo "External Secrets Operator"
+  check "CRDs installed (ExternalSecret, ClusterSecretStore, SecretStore)" eso_crds
+  check "controller, webhook and cert-controller ready" eso_ready 6
+  check "service account external-secrets/external-secrets (bound in OpenBao)" eso_sa
+  check "webhook CA injected by the cert-controller" eso_webhook 6
+  check "app Synced and Healthy (CA injection is not drift)" eso_app_ok 12
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"
