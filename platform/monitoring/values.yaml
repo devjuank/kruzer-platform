@@ -52,7 +52,7 @@ grafana:
   defaultDashboardsTimezone: utc
   grafana.ini:
     users:
-      default_theme: dark
+      default_theme: light
   sidecar:
     dashboards:
       enabled: true
