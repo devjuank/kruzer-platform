@@ -59,12 +59,37 @@ fi
 # --- 4. Rendered manifests -----------------------------------------------------
 # Extended task by task as components are added (apps/ chart, platform/*).
 if [ -f scripts/render.sh ]; then
+  rendered="$(mktemp "${TMPDIR:-/tmp}/kruzer-rendered.XXXXXX")"
+  trap 'rm -f "$rendered"' EXIT
+  "$REPO_ROOT/scripts/render.sh" > "$rendered" || fail "render.sh failed"
+
+  # Every image that would run must have a fixed tag or digest, upstream charts included.
+  # Text search (not yq) so images embedded in ConfigMaps (helper pods) are covered too.
+  images="$(grep -oE 'image:[[:space:]]*"?[^"[:space:]{}]+' "$rendered" \
+    | sed -E 's/^image:[[:space:]]*"?//' | grep -E '[a-z0-9]' | sort -u)"
+  floating=""
+  while IFS= read -r img; do
+    [ -n "$img" ] || continue
+    name="${img##*/}"   # last path segment: repo[:tag][@digest]
+    case "$img" in
+      *@sha256:*) ;;                                   # digest: pinned
+      *:latest)   floating="$floating $img" ;;
+      *)          [[ "$name" == *:* ]] || floating="$floating $img" ;;   # no tag
+    esac
+  done <<<"$images"
+  if [ -n "$floating" ]; then
+    fail "images without a pinned tag:$floating"
+  else
+    pass "rendered images pinned ($(grep -c . <<<"$images") images)"
+  fi
+
   # CustomResourceDefinitions are skipped: they come from upstream charts and the
   # schema catalog has no schema for the CRD object itself.
-  if "$REPO_ROOT/scripts/render.sh" | kubeconform -strict -summary -kubernetes-version 1.36.0 \
+  if kubeconform -strict -summary -kubernetes-version 1.36.0 \
       -skip CustomResourceDefinition \
       -schema-location default \
-      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'; then
+      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+      < "$rendered"; then
     pass "rendered manifests validate (kubeconform)"
   else
     fail "rendered manifests (kubeconform)"

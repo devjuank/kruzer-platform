@@ -1,0 +1,23 @@
+{{- with .Values.components.localPath }}
+{{- if .enabled }}
+# Chart from the upstream Git repo (no Helm repo), pinned to a tag.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: local-path
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      path: {{ .path }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: local-path
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "local-path") | nindent 8 }}
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "local-path-storage") | nindent 2 }}
+{{- end }}
+{{- end }}

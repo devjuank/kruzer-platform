@@ -108,6 +108,19 @@ check "IngressClass traefik is the default" default_class
 check "every Ingress has an address${INGRESS_IP:+ ($INGRESS_IP)}" ingress_address 12
 check "Argo CD UI → 200 (http://argocd.$DOMAIN/)" argocd_ui 6
 
+# --- Storage (T9) -----------------------------------------------------------------
+default_sc_count() { kubectl get storageclass -o json | jq '[.items[] | select(.metadata.annotations["storageclass.kubernetes.io/is-default-class"] == "true")] | length'; }
+one_default_sc()   { [ "$(default_sc_count)" = 1 ]; }
+local_path_default() {
+  kubectl get storageclass local-path -o jsonpath='{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}' | grep -qx true
+}
+
+echo "Storage"
+check "exactly one default StorageClass" one_default_sc
+if [ "$(values_cfg '.components.localPath.enabled')" = true ]; then
+  check "local-path is the default StorageClass" local_path_default
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"

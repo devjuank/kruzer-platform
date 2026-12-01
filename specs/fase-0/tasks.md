@@ -53,7 +53,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `platform/traefik/values.yaml`, `clusters/local/overrides/traefik.yaml` (hostPort, `ingressEndpoint.ip`) y app `traefik`. Ingress de Argo CD en `argocd.<domain>`.
   - Verificar: `kubectl get ingress -A` muestra la IP en ADDRESS. `http://argocd.<IP>.nip.io` → 200. App `Synced`/`Healthy`. `make dns-check` funciona.
 
-- [ ] **T9 — StorageClass local** (D3)
+- [x] **T9 — StorageClass local** (D3)
   - App `local-path` (`enabled` solo en local).
   - Verificar: `local-path (default)` en `kubectl get storageclass`. App `Synced`/`Healthy`.
 

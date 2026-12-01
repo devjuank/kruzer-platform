@@ -1,0 +1,22 @@
+# local-path-provisioner (plan D3): volumes on the node's disk. Only for single-node
+# local clusters (RKE2 ships no provisioner); EKS uses the EBS CSI addon instead.
+
+storageClass:
+  create: true
+  name: local-path
+  defaultClass: true
+  reclaimPolicy: Delete
+
+nodePathMap:
+  - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
+    paths:
+      - /opt/local-path-provisioner
+
+# The chart default for the helper image is a floating tag: pin it (CLAUDE.md).
+helperImage:
+  repository: docker.io/library/busybox
+  tag: "1.38.0"
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }
