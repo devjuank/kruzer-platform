@@ -77,7 +77,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `platform/secrets-demo/` (namespace `kruzer-demo`, `ExternalSecret` contra `platform-secrets`, refresh de 1m) y app (wave 1).
   - Verificar: existe el Secret `kruzer-demo/example`. Un valor nuevo en OpenBao se refleja en menos de 2 min (comparación por hash).
 
-- [ ] **T15 — kube-prometheus-stack y Grafana con External Secrets** (§9, criterios 6 y 8)
+- [x] **T15 — kube-prometheus-stack y Grafana con External Secrets** (§9, criterios 6 y 8)
   - `platform/monitoring/values.yaml`, override local (sin persistencia, retención de 1 día), `ExternalSecret` de `grafana-admin` y app (wave 1).
   - Verificar: login en `http://grafana.<IP>.nip.io` (contraseña con `make grafana-password`, al portapapeles). Dashboards con datos. Prometheus y Alertmanager por el ingress. **Criterio 6**: commit que cambia un valor de Grafana → se ve por la API sin correr comandos.
 
