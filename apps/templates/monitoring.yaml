@@ -1,0 +1,38 @@
+{{- with .Values.components.monitoring }}
+{{- if .enabled }}
+# Consumes platform-secrets (wave 0) for the Grafana admin credentials.
+{{- $domain := include "apps.domain" $ }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: monitoring
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "monitoring") | nindent 8 }}
+        valuesObject:
+          grafana:
+            ingress:
+              hosts: [grafana.{{ $domain }}]
+          prometheus:
+            ingress:
+              hosts: [prometheus.{{ $domain }}]
+          alertmanager:
+            ingress:
+              hosts: [alertmanager.{{ $domain }}]
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+    # Our own manifests for this component (Grafana admin ExternalSecret).
+    - repoURL: {{ $.Values.repo.url }}
+      targetRevision: {{ $.Values.repo.revision }}
+      path: platform/monitoring/manifests
+  {{- include "apps.common" (dict "namespace" "monitoring") | nindent 2 }}
+{{- end }}
+{{- end }}

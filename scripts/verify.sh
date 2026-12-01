@@ -210,6 +210,39 @@ if [ "$(values_cfg '.components.secretsDemo.enabled')" = true ] && [ "$(values_c
   fi
 fi
 
+# --- Observability: Prometheus, Grafana, Alertmanager (T15, criteria 6 and 8) -------
+if [ "$(values_cfg '.components.monitoring.enabled')" = true ]; then
+  # Grafana API as admin. The password goes from the Secret to curl through stdin
+  # (-K -): never printed, never on a command line.
+  grafana_api() {
+    local path=$1 resolve=() pw
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "grafana.$DOMAIN:80:$INGRESS_IP")
+    pw="$(kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d)"
+    printf 'user = "admin:%s"\n' "$pw" | curl -sf --max-time 10 -K - ${resolve[@]+"${resolve[@]}"} "http://grafana.$DOMAIN$path"
+  }
+  grafana_secret() { kubectl -n monitoring get externalsecret grafana-admin -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
+  grafana_login()  { grafana_api /api/user | jq -e '.login == "admin"'; }
+  grafana_dash()   { [ "$(grafana_api '/api/search?type=dash-db' | jq 'length')" -gt 10 ]; }
+  grafana_data()   { grafana_api '/api/datasources/proxy/uid/prometheus/api/v1/query?query=up' | jq -e '.data.result | length > 0'; }
+  # Criterion 6: what Git says is what the running Grafana uses.
+  grafana_git()    {
+    local want
+    want="$(yq -r '.grafana."grafana.ini".users.default_theme' "$REPO_ROOT/platform/monitoring/values.yaml")"
+    [ "$(grafana_api /api/admin/settings | jq -r '.users.default_theme')" = "$want" ]
+  }
+  prom_ready()     { [ "$(http_code prometheus /-/ready)" = 200 ]; }
+  am_ready()       { [ "$(http_code alertmanager /-/ready)" = 200 ]; }
+
+  echo "Observability (Prometheus, Grafana, Alertmanager)"
+  check "Grafana admin credentials synced from the backend (ExternalSecret)" grafana_secret 12
+  check "Grafana login through the ingress with that password (http://grafana.$DOMAIN/)" grafana_login 24
+  check "cluster dashboards loaded" grafana_dash 12
+  check "Prometheus datasource returns data" grafana_data 24
+  check "Grafana runs the value in Git (users.default_theme)" grafana_git 6
+  check "Prometheus ready (http://prometheus.$DOMAIN/)" prom_ready 12
+  check "Alertmanager ready (http://alertmanager.$DOMAIN/)" am_ready 12
+fi
+
 echo "Access from this machine"
 if curl -s -o /dev/null --max-time 5 "http://argocd.$DOMAIN/"; then
   pass "*.$DOMAIN resolves"

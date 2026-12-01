@@ -1,0 +1,77 @@
+# kube-prometheus-stack: Prometheus, Grafana and Alertmanager (plan §9).
+# Common values; persistence and retention per environment in
+# clusters/<env>/overrides/monitoring.yaml. Hostnames (grafana., prometheus.,
+# alertmanager.<domain>) are injected by apps/templates/monitoring.yaml.
+
+# Control-plane components that are managed (EKS) or listen only on 127.0.0.1 (RKE2):
+# their targets would always be DOWN.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+  prometheusSpec:
+    scrapeInterval: 30s
+    # Pick up ServiceMonitors/PodMonitors/rules from every namespace, not only
+    # the ones labeled with this Helm release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1536Mi }
+
+alertmanager:
+  enabled: true
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+
+grafana:
+  # Admin credentials from the Secret materialized by External Secrets
+  # (manifests/grafana-admin.yaml). Nothing secret in Git.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+  defaultDashboardsTimezone: utc
+  grafana.ini:
+    users:
+      default_theme: dark
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

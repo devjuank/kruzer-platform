@@ -1,0 +1,5 @@
+# Local: no persistence (spec: backups and durable metrics are out of scope),
+# short retention to keep memory low. EKS would add storage here.
+prometheus:
+  prometheusSpec:
+    retention: 1d
