@@ -1,31 +1,31 @@
 # Secrets
 
-Los valores **nunca** pasan por Git ni por un chat. Los servicios solo leen `Secret` normales de Kubernetes; no hablan con el backend.
+Values **never** go through Git or a chat. Services only read normal Kubernetes `Secret`s; they do not talk to the backend.
 
-## Flujo
+## Flow
 
 ```
 backend                     ClusterSecretStore        ExternalSecret            Secret
-(OpenBao en local,    →     platform-secrets    →     (en Git, por servicio) →  (Kubernetes)
- AWS Secrets Manager                                   solo referencias
- en EKS)
+(OpenBao locally,     →     platform-secrets    →     (in Git, per service) →   (Kubernetes)
+ AWS Secrets Manager                                   references only
+ on EKS)
 ```
 
-- Hay un único `ClusterSecretStore`, llamado **`platform-secrets`**. Ningún `ExternalSecret` nombra el backend: para migrar a AWS Secrets Manager se cambia el store y no se toca ningún servicio.
-- External Secrets entra a OpenBao con su propio service account (Kubernetes auth), sin credenciales fijas, y solo puede leer `platform/*` (policy en [`platform/openbao/policies/`](../platform/openbao/policies/)).
+- There is a single `ClusterSecretStore`, called **`platform-secrets`**. No `ExternalSecret` names the backend: migrating to AWS Secrets Manager changes the store and touches no service.
+- External Secrets logs into OpenBao with its own service account (Kubernetes auth), without static credentials, and can only read `platform/*` (policy in [`platform/openbao/policies/`](../platform/openbao/policies/)).
 
-## Convención de rutas
+## Path convention
 
-| Para | Ruta en el backend |
+| For | Path in the backend |
 |---|---|
-| Componentes de la plataforma | `platform/<namespace>/<nombre>` |
-| Servicios (fases siguientes) | `services/<servicio>/<nombre>` |
+| Platform components | `platform/<namespace>/<name>` |
+| Services (next phases) | `services/<service>/<name>` |
 
-Se usan las mismas rutas en OpenBao y en AWS Secrets Manager.
+The same paths are used in OpenBao and in AWS Secrets Manager.
 
-## Usar un secret desde un componente
+## Using a secret from a component
 
-Se agrega un `ExternalSecret` en Git que referencia el store y la ruta. Ejemplo funcional: [`platform/secrets-demo/external-secret.yaml`](../platform/secrets-demo/external-secret.yaml).
+Add an `ExternalSecret` in Git that references the store and the path. Working example: [`platform/secrets-demo/external-secret.yaml`](../platform/secrets-demo/external-secret.yaml).
 
 ```yaml
 apiVersion: external-secrets.io/v1
@@ -47,34 +47,34 @@ spec:
         property: message
 ```
 
-## Escribir un valor en OpenBao (local)
+## Writing a value in OpenBao (local)
 
-- **UI:** `http://bao.<IP>.nip.io/ui/`, con el root token que copia `make openbao-token`.
-- **CLI:** dentro del pod, pasando el token y el valor por stdin, para que no queden en el historial ni en la lista de procesos. Primera línea, el token; después, el valor:
+- **UI:** `http://bao.<IP>.nip.io/ui/`, with the root token that `make openbao-token` copies.
+- **CLI:** inside the pod, passing the token and the value through stdin, so they do not end up in the shell history or the process list. First line, the token; then, the value:
 
 ```sh
 export KUBECONFIG=~/.kruzer/local/kubeconfig
-{ jq -r .root_token ~/.kruzer/local/openbao-init.json; printf '%s' "<valor>"; } \
+{ jq -r .root_token ~/.kruzer/local/openbao-init.json; printf '%s' "<value>"; } \
   | kubectl -n openbao exec -i openbao-0 -- sh -c \
-    'read -r BAO_TOKEN; export BAO_TOKEN; bao kv put -mount=secret platform/<namespace>/<nombre> <clave>=-'
+    'read -r BAO_TOKEN; export BAO_TOKEN; bao kv put -mount=secret platform/<namespace>/<name> <key>=-'
 ```
 
-External Secrets lo lleva al `Secret` en el próximo refresh del `ExternalSecret`.
+External Secrets brings it into the `Secret` on the `ExternalSecret`'s next refresh.
 
-## Secrets que crea `make up`
+## Secrets created by `make up`
 
-Solo si todavía no existen; nunca pisa un valor:
+Only if they do not exist yet; it never overwrites a value:
 
-| Ruta | Contenido |
+| Path | Content |
 |---|---|
-| `platform/monitoring/grafana-admin` | Usuario y contraseña aleatoria del admin de Grafana |
-| `platform/demo/example` | Valor de ejemplo no sensible (lo reescribe `make verify` para probar el flujo) |
+| `platform/monitoring/grafana-admin` | User and random password of the Grafana admin |
+| `platform/demo/example` | Non-sensitive example value (`make verify` rewrites it to test the flow) |
 
-Grafana solo lee la contraseña de admin en su primer arranque. Si se cambia en OpenBao, hay que reiniciar el pod de Grafana.
+Grafana only reads the admin password on its first start. If it is changed in OpenBao, the Grafana pod has to be restarted.
 
-## Reglas
+## Rules
 
-- Los agentes pueden pedir que un secret exista, pero nunca ver ni cargar su valor.
-- Si un secret se filtra: rotarlo de inmediato. Borrarlo del historial no alcanza.
+- Agents can ask for a secret to exist, but never see or load its value.
+- If a secret leaks: rotate it immediately. Removing it from the history is not enough.
 
-Reglas completas en [`CLAUDE.md`](../CLAUDE.md).
+Full rules in [`CLAUDE.md`](../CLAUDE.md).

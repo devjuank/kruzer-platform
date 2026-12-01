@@ -1,94 +1,94 @@
-# Configuración
+# Configuration
 
-## Cómo está armado: dos capas
+## How it is built: two layers
 
 ```
-infra (cambia por entorno)              plataforma (igual en todos los entornos)
+infra (changes per environment)         platform (the same in every environment)
 make infra-up ENV=local                 make platform-up ENV=local
-  infra/rke2-local/  → VM + RKE2           bootstrap/  → deploy key, Argo CD, app raíz
-  infra/eks/ (futuro, Terraform)           Argo CD     → apps/ + platform/* desde Git
+  infra/rke2-local/  → VM + RKE2           bootstrap/  → deploy key, Argo CD, root app
+  infra/eks/ (future, Terraform)           Argo CD     → apps/ + platform/* from Git
             │                                         ▲
-            └── contrato: ~/.kruzer/<env>/kubeconfig ─┘
+            └── contract: ~/.kruzer/<env>/kubeconfig ─┘
                           ~/.kruzer/<env>/cluster.yaml   (domain, ingressIP)
 ```
 
-- **Infra** crea el clúster y escribe el contrato. Lo único específico de RKE2 y Multipass vive en `infra/rke2-local/` (`make lint` lo controla).
-- **Plataforma** solo lee el contrato. Instala Argo CD una vez y aplica la **app raíz** (`apps/`, app of apps). Desde ahí Argo CD deploya cada componente desde Git, incluido él mismo.
+- **Infra** creates the cluster and writes the contract. The only RKE2- and Multipass-specific things live in `infra/rke2-local/` (`make lint` enforces it).
+- **Platform** only reads the contract. It installs Argo CD once and applies the **root app** (`apps/`, app of apps). From there Argo CD deploys each component from Git, including itself.
 
-Diseño completo y decisiones: [`specs/fase-0/plan.md`](../specs/fase-0/plan.md).
+Full design and decisions: [`specs/phase-0/plan.md`](../specs/phase-0/plan.md).
 
-### Estructura del repo
+### Repo structure
 
 ```
-Makefile                 entrada: make help
-infra/rke2-local/        capa de infra local (cloud-init, up.sh, down.sh)
-bootstrap/               capa de plataforma: bootstrap.sh y la app raíz
-apps/                    chart app of apps: una Application de Argo CD por componente
-platform/<componente>/   values comunes y manifests propios de cada componente
-clusters/<env>/          lo único que cambia por entorno:
-  infra.yaml             VM, versión de RKE2, CNI
-  values.yaml            repo, versiones de charts, componentes prendidos
-  overrides/             values del entorno por componente
+Makefile                 entry point: make help
+infra/rke2-local/        local infra layer (cloud-init, up.sh, down.sh)
+bootstrap/               platform layer: bootstrap.sh and the root app
+apps/                    app of apps chart: one Argo CD Application per component
+platform/<component>/    common values and own manifests of each component
+clusters/<env>/          the only thing that changes per environment:
+  infra.yaml             VM, RKE2 version, CNI
+  values.yaml            repo, chart versions, enabled components
+  overrides/             environment values per component
 scripts/                 lint, render, verify, wait-apps, openbao-init
-docs/                    esta documentación
-specs/                   spec, plan y tareas de cada fase
+docs/                    this documentation
+specs/                   spec, plan and tasks of each phase
 ```
 
-### Componentes
+### Components
 
-| Componente | Para qué | Versión |
+| Component | What for | Version |
 |---|---|---|
-| RKE2 + Cilium | Kubernetes de un nodo en una VM local (Multipass) | RKE2 `v1.36.6+rke2r2` |
-| Argo CD | GitOps: aplica este repo y se gestiona a sí mismo | chart `10.20.2` (v3.6.3) |
-| Traefik | Ingress (el mismo en todos los entornos) | chart `42.4.3` |
-| local-path-provisioner | Volúmenes en el disco del nodo (solo local) | `v0.0.37` |
-| OpenBao | Backend de secrets (solo local; en EKS será AWS Secrets Manager) | chart `0.30.8` (v2.7.3) |
-| External Secrets Operator | Lleva los secrets del backend a Secrets de Kubernetes | chart `2.15.0` |
-| kube-prometheus-stack | Prometheus, Grafana y Alertmanager | chart `94.3.0` |
+| RKE2 + Cilium | Single-node Kubernetes in a local VM (Multipass) | RKE2 `v1.36.6+rke2r2` |
+| Argo CD | GitOps: applies this repo and manages itself | chart `10.20.2` (v3.6.3) |
+| Traefik | Ingress (the same in every environment) | chart `42.4.3` |
+| local-path-provisioner | Volumes on the node's disk (local only) | `v0.0.37` |
+| OpenBao | Secrets backend (local only; on EKS it will be AWS Secrets Manager) | chart `0.30.8` (v2.7.3) |
+| External Secrets Operator | Brings the backend's secrets into Kubernetes Secrets | chart `2.15.0` |
+| kube-prometheus-stack | Prometheus, Grafana and Alertmanager | chart `94.3.0` |
 
-La fuente de verdad de las versiones es [`clusters/local/`](../clusters/local/); esta tabla es un resumen.
+The source of truth for the versions is [`clusters/local/`](../clusters/local/); this table is a summary.
 
-### Orden de sincronización (sync waves)
+### Sync order (sync waves)
 
 | Wave | Apps |
 |---|---|
 | -3 | `argocd`, `traefik`, `local-path` |
-| -2 | `openbao` (queda `Progressing` hasta el unseal, que hace `make up`) |
+| -2 | `openbao` (stays `Progressing` until the unseal, which `make up` does) |
 | -1 | `external-secrets` |
 | 0 | `secret-stores` (`ClusterSecretStore` `platform-secrets`) |
 | 1 | `monitoring`, `secrets-demo` |
 
-## Cambiar algo
+## Changing something
 
-Todo cambio al clúster pasa por Git: **commit y push a `main`**, y Argo CD lo aplica solo en 2-3 minutos. Nada de `kubectl apply` a mano: el self-heal lo revierte.
+Every change to the cluster goes through Git: **commit and push to `main`**, and Argo CD applies it on its own in 2-3 minutes. No `kubectl apply` by hand: self-heal reverts it.
 
-| Quiero cambiar | Dónde |
+| I want to change | Where |
 |---|---|
-| Recursos de la VM, versión de RKE2, CNI | `clusters/local/infra.yaml` (requiere `make down && make up`) |
-| Versión de un chart, prender o apagar un componente | `clusters/local/values.yaml` |
-| Values de un componente (todos los entornos) | `platform/<componente>/values.yaml` |
-| Values de un componente solo en local | `clusters/local/overrides/<componente>.yaml` |
-| Owner o rama del repo que sigue Argo CD | `clusters/local/values.yaml` → `repo` |
+| VM resources, RKE2 version, CNI | `clusters/local/infra.yaml` (requires `make down && make up`) |
+| A chart version, enabling or disabling a component | `clusters/local/values.yaml` |
+| A component's values (every environment) | `platform/<component>/values.yaml` |
+| A component's values only locally | `clusters/local/overrides/<component>.yaml` |
+| Owner or branch of the repo Argo CD follows | `clusters/local/values.yaml` → `repo` |
 
-Para una prueba puntual, las variables de infra se pueden sobreescribir al crear la VM (por ejemplo, `make up VM_MEMORY=8G`).
+For a one-off test, the infra variables can be overridden when creating the VM (for example, `make up VM_MEMORY=8G`).
 
-### Validar antes de commitear
+### Validate before committing
 
 - `make lint`:
-  - valida el YAML y los scripts (shellcheck);
-  - exige versiones fijadas, también en las imágenes que traen los charts;
-  - renderiza lo que aplicaría Argo CD y lo valida con kubeconform;
-  - controla que la capa de plataforma no tenga nada específico de RKE2.
-- `make scan`: gitleaks sobre todo el historial y el árbol de trabajo.
-- El hook de pre-commit (`make hooks`) corre gitleaks sobre lo que se va a commitear.
+  - validates the YAML and the scripts (shellcheck);
+  - requires pinned versions, including the images the charts bring;
+  - renders what Argo CD would apply and validates it with kubeconform;
+  - checks that the platform layer has nothing RKE2-specific.
+- `make scan`: gitleaks over the whole history and the working tree.
+- The pre-commit hook (`make hooks`) runs gitleaks on what is about to be committed.
 
-## Sumar un entorno (por ejemplo, EKS)
+## Adding an environment (for example, EKS)
 
-No hace falta tocar `apps/`, `bootstrap/` ni `platform/`:
+There is no need to touch `apps/`, `bootstrap/` or `platform/`:
 
-1. `infra/eks/`: un proveedor (Terraform/OpenTofu) que cree el clúster y escriba el mismo contrato (`~/.kruzer/eks/kubeconfig` y `cluster.yaml`).
-2. `clusters/eks/infra.yaml` con `provider: eks`.
-3. `clusters/eks/values.yaml`: `secretStores.backend: aws-secrets-manager`, `openbao` y `localPath` apagados.
-4. `clusters/eks/overrides/`: Traefik detrás de un NLB, StorageClass de EBS, persistencia, réplicas.
+1. `infra/eks/`: a provider (Terraform/OpenTofu) that creates the cluster and writes the same contract (`~/.kruzer/eks/kubeconfig` and `cluster.yaml`).
+2. `clusters/eks/infra.yaml` with `provider: eks`.
+3. `clusters/eks/values.yaml`: `secretStores.backend: aws-secrets-manager`, `openbao` and `localPath` disabled.
+4. `clusters/eks/overrides/`: Traefik behind an NLB, EBS StorageClass, persistence, replicas.
 
-Qué cambia y qué no al pasar a EKS: [`specs/fase-0/plan.md`](../specs/fase-0/plan.md) §10.
+What changes and what does not when moving to EKS: [`specs/phase-0/plan.md`](../specs/phase-0/plan.md) §10.

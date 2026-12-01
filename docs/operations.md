@@ -1,27 +1,27 @@
-# Operación
+# Operations
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `make up` | Crea o prende todo: `infra-up` + `platform-up`. Idempotente |
-| `make down` | Destruye el entorno |
-| `make verify` | Checks de aceptación contra el entorno que está corriendo |
-| `make infra-up` / `make infra-down` | Solo la capa de infra (VM + clúster) |
-| `make platform-up` | Solo la capa de plataforma (bootstrap de Argo CD, OpenBao, espera) |
-| `make unseal` | Abre OpenBao después de un reinicio |
-| `make urls` | URLs de las UIs |
-| `make status` | Nodos y pods |
-| `make dns-check` | Comprueba que `*.nip.io` resuelva en esta máquina |
-| `make lint` / `make scan` | Validación estática / gitleaks (ver [Configuración](configuration.md#validar-antes-de-commitear)) |
+| `make up` | Creates or starts everything: `infra-up` + `platform-up`. Idempotent |
+| `make down` | Destroys the environment |
+| `make verify` | Acceptance checks against the running environment |
+| `make infra-up` / `make infra-down` | Only the infra layer (VM + cluster) |
+| `make platform-up` | Only the platform layer (Argo CD bootstrap, OpenBao, wait) |
+| `make unseal` | Unseals OpenBao after a restart |
+| `make urls` | URLs of the UIs |
+| `make status` | Nodes and pods |
+| `make dns-check` | Checks that `*.nip.io` resolves on this machine |
+| `make lint` / `make scan` | Static validation / gitleaks (see [Configuration](configuration.md#validate-before-committing)) |
 
-Todos aceptan `ENV=<entorno>` (por defecto, `local`).
+All of them accept `ENV=<environment>` (default: `local`).
 
-## URLs y credenciales
+## URLs and credentials
 
-El dominio es `<IP-de-la-VM>.nip.io`, así que no hace falta editar `/etc/hosts`. `make urls` muestra las URLs reales.
+The domain is `<VM-IP>.nip.io`, so there is no need to edit `/etc/hosts`. `make urls` shows the real URLs.
 
-| UI | URL | Usuario | Credencial |
+| UI | URL | User | Credential |
 |---|---|---|---|
 | Argo CD | `http://argocd.<IP>.nip.io/` | `admin` | `make argocd-password` |
 | Grafana | `http://grafana.<IP>.nip.io/` | `admin` | `make grafana-password` |
@@ -29,31 +29,31 @@ El dominio es `<IP-de-la-VM>.nip.io`, así que no hace falta editar `/etc/hosts`
 | Alertmanager | `http://alertmanager.<IP>.nip.io/` | — | — |
 | OpenBao | `http://bao.<IP>.nip.io/ui/` | token | `make openbao-token` |
 
-Los targets de credenciales **copian al portapapeles** y nunca imprimen el valor. Todo es HTTP: TLS está fuera del alcance de la fase 0.
+The credential targets **copy to the clipboard** and never print the value. Everything is HTTP: TLS is out of scope for phase 0.
 
-## OpenBao: unseal y reinicios
+## OpenBao: unseal and restarts
 
-OpenBao arranca **sellado** cada vez que su pod se reinicia (por ejemplo, al reiniciar la VM o la Mac). Mientras está sellado:
+OpenBao starts **sealed** every time its pod restarts (for example, when the VM or the Mac restarts). While it is sealed:
 
-- los `Secret` de Kubernetes que ya existen siguen ahí, así que lo que está corriendo no se cae;
-- no se pueden leer valores nuevos, y la app `openbao` aparece `Progressing`.
+- the Kubernetes `Secret`s that already exist are still there, so what is running does not go down;
+- new values cannot be read, and the `openbao` app shows `Progressing`.
 
-Para resolverlo: `make up` (lo detecta y hace el unseal) o solo `make unseal`. Después del unseal, el script le pide a External Secrets que resincronice todo de inmediato (si no, podría tardar hasta ~16 minutos en reintentar).
+To fix it: `make up` (it detects it and unseals) or just `make unseal`. After the unseal, the script asks External Secrets to resync everything right away (otherwise it could take up to ~16 minutes to retry).
 
-## Material sensible local
+## Local sensitive material
 
-Vive en `~/.kruzer/`, **fuera del repo** y con permisos `600`. Nunca se imprime ni se commitea.
+It lives in `~/.kruzer/`, **outside the repo** and with `600` permissions. It is never printed or committed.
 
-| Archivo | Qué es | Al hacer `make down` |
+| File | What it is | On `make down` |
 |---|---|---|
-| `~/.kruzer/deploy-key` | Clave SSH de solo lectura con la que Argo CD lee el repo | Se conserva (sigue registrada en GitHub) |
-| `~/.kruzer/local/kubeconfig` | Acceso admin al clúster | Se borra |
-| `~/.kruzer/local/cluster.yaml` | Contrato infra → plataforma (no sensible) | Se borra |
-| `~/.kruzer/local/openbao-init.json` | Unseal key y root token de OpenBao | Se borra (sin el clúster no sirven) |
+| `~/.kruzer/deploy-key` | Read-only SSH key Argo CD uses to read the repo | Kept (it stays registered on GitHub) |
+| `~/.kruzer/local/kubeconfig` | Admin access to the cluster | Deleted |
+| `~/.kruzer/local/cluster.yaml` | Infra → platform contract (not sensitive) | Deleted |
+| `~/.kruzer/local/openbao-init.json` | OpenBao unseal key and root token | Deleted (useless without the cluster) |
 
-Si se pierde `openbao-init.json` con el clúster vivo, los datos de OpenBao quedan inaccesibles: recrear con `make down && make up`.
+If `openbao-init.json` is lost while the cluster is alive, OpenBao's data becomes inaccessible: recreate with `make down && make up`.
 
-## Verificación y CI
+## Verification and CI
 
-- `make verify`: unos 55 checks agrupados por componente, incluido el flujo de punta a punta de External Secrets (escribe un valor nuevo en la ruta de demo y compara hashes, nunca valores). El mapa de criterios de aceptación → checks está en la cabecera de [`scripts/verify.sh`](../scripts/verify.sh).
-- CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): gitleaks del historial completo y `make lint` en cada PR y push a `main`, en runners de GitHub, con herramientas fijadas por checksum.
+- `make verify`: about 55 checks grouped by component, including the end-to-end External Secrets flow (it writes a new value to the demo path and compares hashes, never values). The map of acceptance criteria → checks is in the header of [`scripts/verify.sh`](../scripts/verify.sh).
+- CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): gitleaks over the whole history and `make lint` on every PR and push to `main`, on GitHub-hosted runners, with tools pinned by checksum.

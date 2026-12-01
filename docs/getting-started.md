@@ -1,64 +1,64 @@
-# Primeros pasos
+# Getting started
 
-## Requisitos
+## Requirements
 
-- Mac con Apple Silicon y **16 GB de RAM o más**. La VM usa 10 GB (configurable en [`clusters/local/infra.yaml`](../clusters/local/infra.yaml)).
-- Acceso SSH a GitHub con tu usuario, y este repo clonado por SSH.
-- Herramientas:
+- A Mac with Apple Silicon and **16 GB of RAM or more**. The VM uses 10 GB (configurable in [`clusters/local/infra.yaml`](../clusters/local/infra.yaml)).
+- SSH access to GitHub with your user, and this repo cloned over SSH.
+- Tools:
 
 ```sh
 brew install --cask multipass
 brew install kubectl helm yq jq gh gitleaks kubeconform shellcheck
-gh auth login          # para registrar la deploy key del repo
+gh auth login          # to register the repo's deploy key
 ```
 
-`make check-tools` confirma que estén todas.
+`make check-tools` confirms they are all there.
 
-## Levantar el entorno
+## Bring up the environment
 
 ```sh
 make hooks
 make up
 ```
 
-La primera vez tarda unos 10 minutos. `make up`:
+The first time takes about 10 minutes. `make up`:
 
-1. Crea la VM con RKE2 (capa de infra).
-2. Genera la deploy key de solo lectura y la registra en GitHub.
-3. Instala Argo CD y aplica la app raíz. Desde ahí, Argo CD deploya el resto desde Git.
-4. Inicializa y abre OpenBao, y carga los secrets iniciales.
-5. Espera a que todas las apps estén `Synced` y `Healthy`, y muestra las URLs.
+1. Creates the VM with RKE2 (infra layer).
+2. Generates the read-only deploy key and registers it on GitHub.
+3. Installs Argo CD and applies the root app. From there, Argo CD deploys the rest from Git.
+4. Initializes and unseals OpenBao, and loads the initial secrets.
+5. Waits until every app is `Synced` and `Healthy`, and shows the URLs.
 
-Correrlo de nuevo no cambia nada. Si la VM estaba apagada, la prende y hace el unseal de OpenBao.
+Running it again changes nothing. If the VM was stopped, it starts it and unseals OpenBao.
 
-## Comprobar que todo funciona
+## Check that everything works
 
 ```sh
 make verify
 ```
 
-Corre unos 55 checks contra el entorno y termina en `verify OK`. Si algo da ✘, ver [Troubleshooting](troubleshooting.md).
+It runs about 55 checks against the environment and ends with `verify OK`. If something shows ✘, see [Troubleshooting](troubleshooting.md).
 
-Después:
+Then:
 
-- `make urls` muestra las URLs de Argo CD, Grafana, Prometheus, Alertmanager y OpenBao.
-- `make argocd-password` y `make grafana-password` copian la contraseña al portapapeles.
+- `make urls` shows the URLs of Argo CD, Grafana, Prometheus, Alertmanager and OpenBao.
+- `make argocd-password` and `make grafana-password` copy the password to the clipboard.
 
-Más en [Operación](operations.md).
+More in [Operations](operations.md).
 
-## Usar kubectl
+## Use kubectl
 
 ```sh
 export KUBECONFIG=~/.kruzer/local/kubeconfig
 kubectl -n argocd get applications
 ```
 
-Para cambiar algo del clúster no se usa `kubectl apply`: se cambia el repo. Ver [Configuración](configuration.md).
+To change something in the cluster you do not use `kubectl apply`: you change the repo. See [Configuration](configuration.md).
 
-## Destruir el entorno
+## Destroy the environment
 
 ```sh
 make down
 ```
 
-Borra la VM y el material local de ese clúster. La deploy key se conserva para el próximo `make up`.
+It deletes the VM and the local material of that cluster. The deploy key is kept for the next `make up`.

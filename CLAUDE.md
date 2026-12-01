@@ -1,46 +1,55 @@
 # kruzer-platform
 
-Repo de la plataforma **Kruzer**, una AI software factory: personas y agentes de AI construyen, despliegan y operan software por el mismo camino. Las personas llevan el timón; los agentes ejecutan.
+Repository of the **Kruzer** platform, an AI software factory: people and AI agents build, deploy and operate software through the same path. People hold the helm; agents execute.
 
-Este repo es la **definición declarativa de la plataforma desplegada**: crea el clúster, instala Argo CD y, a partir de ahí, Argo CD deploya todo lo demás desde este repo (GitOps).
+This repo is the **declarative definition of the deployed platform**: it creates the cluster, installs Argo CD and, from there, Argo CD deploys everything else from this repo (GitOps).
 
-- Arquitectura y decisiones: `docs/architecture.md`. Leelo antes de proponer cualquier diseño.
-- Trabajo por fases: `specs/fase-N/spec.md` (qué y por qué), `plan.md` (cómo) y `tasks.md` (pasos).
+- Architecture and decisions: `docs/architecture.md`. Read it before proposing any design.
+- Work is done in phases: `specs/phase-N/spec.md` (what and why), `plan.md` (how) and `tasks.md` (steps).
+- **Scope**: `docs/architecture.md` describes every phase. **Implement only the phase of the current spec.** Future phases are context: use them to avoid closing doors (for example, a folder structure where Backstage or LiteLLM fit later), but do not add anything that belongs to another phase. If something seems worth bringing forward, propose it in the plan and wait for approval.
 
-## Cómo trabajamos (SDD liviano)
+## How we work (lightweight SDD)
 
-1. Para cada fase, leé `spec.md` y `docs/architecture.md`.
-2. Proponé `plan.md` (diseño técnico, estructura de carpetas, versiones y decisiones con su justificación) y `tasks.md` (tareas chicas, cada una con su forma de verificarla). **No implementes nada hasta que el plan esté aprobado.**
-3. Ejecutá una tarea por vez: implementar → verificar → commit. Marcá la tarea como hecha en `tasks.md`.
-4. **Si aparece una decisión de arquitectura que no está en el spec ni en `docs/architecture.md`, frená y preguntá.** No la resuelvas por tu cuenta.
-5. Si el spec y la realidad chocan (por ejemplo, una herramienta no funciona como se esperaba), documentalo en `plan.md` y preguntá antes de cambiar de enfoque.
+1. For each phase, read `spec.md` and `docs/architecture.md`.
+2. Propose `plan.md` (technical design, folder structure, versions and decisions with their rationale) and `tasks.md` (small tasks, each with how to verify it). **Do not implement anything until the plan is approved.**
+3. Execute one task at a time: implement → verify → commit. Mark the task as done in `tasks.md`.
+4. **If an architecture decision comes up that is not in the spec or in `docs/architecture.md`, stop and ask.** Do not decide it on your own.
+5. If the spec and reality clash (for example, a tool does not behave as expected), document it in `plan.md` and ask before changing approach.
 
-## Principios técnicos
+## Git workflow
 
-- **GitOps**: ningún cambio al clúster por fuera de Git. El Makefile solo crea el clúster y hace el bootstrap de Argo CD; todo lo demás es una app de Argo CD.
-- **Declarativo e idempotente**: correr `make up` dos veces no rompe nada.
-- **Versiones fijadas** (charts, imágenes, binarios). Nada de `latest`.
-- **Configuración en un solo lugar**: owner del repo, dominio, registry y recursos de la VM viven en un archivo de configuración o en variables del Makefile, nunca repetidos ni hardcodeados.
-- **Open source y self-hosted primero.**
-- Idioma: código, nombres, commits y comentarios en inglés. Specs y docs de decisiones pueden estar en español.
-- Commits con Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`).
+- **`main` is protected**: no direct pushes; changes land through pull requests with CI green. Juank merges.
+- **One branch and one PR per group of related tasks** (not per task). Branch names: `phase-N/<short-topic>`.
+- **Squash merge**, so `main` keeps one commit per PR.
+- Argo CD only applies what is on `main`. Prefer small PRs merged often so changes can be tested in the cluster. Temporarily pointing the local environment at a branch is allowed for large changes, but it must be reverted to `main` before the PR is merged.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`).
 
-## Reglas de seguridad (obligatorias, sin excepciones)
+## Technical principles
 
-El repo es privado, pero se trabaja como si fuera público: el historial tiene que estar limpio desde el primer commit.
+- **GitOps**: no change to the cluster outside Git. The Makefile only creates the cluster and bootstraps Argo CD; everything else is an Argo CD app.
+- **Declarative and idempotent**: running `make up` twice breaks nothing.
+- **Pinned versions** (charts, images, binaries). Never `latest`.
+- **Configuration in one place**: repo owner, domain, registry and VM resources live in a configuration file or Makefile variables, never repeated or hardcoded.
+- **Open source and self-hosted first.**
+- **Language: everything in English** — code, names, comments, commits, PRs, docs and specs.
 
-1. **Nunca escribir valores de secrets** en archivos, commits, PRs, issues ni mensajes. La configuración solo lleva referencias; los valores llegan por External Secrets desde OpenBao.
-2. **`.gitignore` desde el primer commit**: `.env*`, kubeconfigs, claves (`*.pem`, `*.key`), `*.tfstate*` y cualquier archivo de credenciales locales.
-3. **gitleaks** como hook de pre-commit y como job de CI en cada PR. Si gitleaks falla, no se commitea.
-4. **Nunca imprimir secrets** en scripts ni en el CI.
-5. **Imágenes sin secrets adentro**: se inyectan en runtime.
-6. **CI en runners de GitHub** (no self-hosted). No usar `pull_request_target`.
-7. Material sensible de bootstrap (unseal keys y root token de OpenBao, kubeconfig) se guarda **fuera del repo** (por ejemplo, en `~/.kruzer/`) y nunca se loguea.
-8. Si un secret se filtra: avisar de inmediato para rotarlo. Borrarlo del historial no alcanza.
+## Security rules (mandatory, no exceptions)
 
-## Verificación
+The repo is public: the history must stay clean, and nothing sensitive may ever be committed.
 
-Antes de dar una tarea por terminada:
-- `make lint` (o el equivalente que defina el plan): YAML válido, manifests y charts renderizan.
-- gitleaks sin hallazgos.
-- Si la tarea toca el clúster: las apps de Argo CD están `Synced` y `Healthy`.
+1. **Never write secret values** in files, commits, PRs, issues or messages. Configuration only holds references; values arrive through External Secrets from the secrets backend.
+2. **`.gitignore` from the first commit**: `.env*`, kubeconfigs, keys (`*.pem`, `*.key`), `*.tfstate*` and any local credentials file.
+3. **gitleaks** as a pre-commit hook and as a CI job on every PR. If gitleaks fails, nothing is committed.
+4. **Never print secrets** in scripts or in CI.
+5. **Images without secrets inside**: secrets are injected at runtime.
+6. **CI on GitHub-hosted runners** (not self-hosted). Do not use `pull_request_target`.
+7. Sensitive bootstrap material (OpenBao unseal keys and root token, kubeconfig, deploy key) is stored **outside the repo** (in `~/.kruzer/`) and is never logged.
+8. If a secret leaks: report it immediately so it can be rotated. Removing it from history is not enough.
+
+## Verification
+
+Before considering a task done:
+- `make lint`: YAML valid, manifests and charts render and pass kubeconform, scripts pass shellcheck, versions pinned, portability check passes.
+- gitleaks finds nothing.
+- If the task touches the cluster: `make verify` passes and all Argo CD apps are `Synced` and `Healthy`.
+- CI is green on the PR.
