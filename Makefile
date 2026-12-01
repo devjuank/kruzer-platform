@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up urls dns-check status
+.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up unseal urls dns-check status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -73,6 +73,9 @@ infra-down: ## Destroy the cluster of ENV
 
 platform-up: ## Bootstrap the platform on the cluster of ENV (Argo CD + GitOps)
 	@./bootstrap/bootstrap.sh
+
+unseal: ## Unseal OpenBao of ENV (after a VM restart); make up also does it
+	@KUBECONFIG=$(KRUZER_HOME)/$(ENV)/kubeconfig ./scripts/openbao-init.sh unseal
 
 urls: ## Print the URLs of the platform UIs of ENV
 	@d=$$(yq -e '.domain' $(KRUZER_HOME)/$(ENV)/cluster.yaml) || exit 1; \

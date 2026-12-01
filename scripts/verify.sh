@@ -129,10 +129,31 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
   bao_running()  { [ "$(kubectl -n openbao get pod openbao-0 -o jsonpath='{.status.phase}')" = Running ]; }
   bao_storage()  { bao_status | jq -e '.storage_type == "pebbledb"'; }
 
+  init_file="$ENV_HOME/openbao-init.json"
+  file_mode()     { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+  bao_init_file() { [ -f "$init_file" ] && [ "$(file_mode "$init_file")" = 600 ]; }
+  bao_unsealed()  { bao_status | jq -e '.initialized == true and .sealed == false'; }
+  bao_ui()        { [ "$(http_code bao /ui/)" = 200 ]; }
+  # Configuration, read with the root token passed through stdin (never printed).
+  bao_root_q()    { { jq -r '.root_token' "$init_file"; } | kubectl -n openbao exec -i openbao-0 -- sh -c "read -r BAO_TOKEN; export BAO_TOKEN; $1"; }
+  bao_kv2()       { bao_root_q 'bao secrets list -format=json' | jq -e '."secret/".options.version == "2"'; }
+  bao_k8s_auth()  { bao_root_q 'bao auth list -format=json' | jq -e 'has("kubernetes/")'; }
+  bao_policy()    { bao_root_q 'bao policy read external-secrets' | grep -q 'secret/data/platform/\*'; }
+  bao_role()      { bao_root_q 'bao read -format=json auth/kubernetes/role/external-secrets' | jq -e '.data.policies | index("external-secrets")'; }
+  bao_seeded()    { bao_root_q 'bao kv metadata get -mount=secret platform/monitoring/grafana-admin' && bao_root_q 'bao kv metadata get -mount=secret platform/demo/example'; }
+
   echo "Secrets backend (OpenBao)"
   check "data volume Bound (local-path provisions)" bao_pvc
   check "openbao-0 Running" bao_running 6
   check "persistent storage, not dev mode (pebbledb)" bao_storage
+  check "init material in $init_file (600)" bao_init_file
+  check "initialized and unsealed" bao_unsealed 6
+  check "UI → 200 (http://bao.$DOMAIN/ui/)" bao_ui 6
+  check "KV v2 mounted at secret/" bao_kv2
+  check "Kubernetes auth enabled" bao_k8s_auth
+  check "policy external-secrets (read-only on platform/*) loaded from Git" bao_policy
+  check "role external-secrets bound to the policy" bao_role
+  check "seed paths exist (values not shown)" bao_seeded
 fi
 
 echo "Access from this machine"

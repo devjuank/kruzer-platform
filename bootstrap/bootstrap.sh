@@ -6,7 +6,8 @@
 #   2. Argo CD     → first install only (helm template | kubectl apply); then it manages itself
 #   3. repo secret → Argo CD reads this private repo with the deploy key
 #   4. root app    → app of apps, with the infra contract values injected
-#   5. wait        → every Application Synced and Healthy
+#   5. OpenBao     → init, unseal, config and seed (only if enabled in the env)
+#   6. wait        → every Application Synced and Healthy
 # Never prints private keys, tokens or passwords.
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/../scripts/lib.sh"
@@ -116,4 +117,13 @@ step_deploy_key
 step_argocd
 step_repo_secret
 step_root_app
+
+# --- 5. OpenBao (only where it is the secrets backend) ---------------------------------
+# Argo CD deploys it; init/unseal/config are not Kubernetes resources (plan D5).
+if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
+  log "Waiting for Argo CD to create OpenBao"
+  for _ in $(seq 90); do kubectl -n openbao get pod openbao-0 >/dev/null 2>&1 && break; sleep 10; done
+  "$REPO_ROOT/scripts/openbao-init.sh"
+fi
+
 "$REPO_ROOT/scripts/wait-apps.sh"

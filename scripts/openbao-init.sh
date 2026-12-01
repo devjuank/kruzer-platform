@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Initializes, unseals and configures OpenBao (plan §8, D4, D5). Idempotent.
+#   init      → only if not initialized: 1 key share, output to ~/.kruzer/<env>/openbao-init.json (600)
+#   unseal    → only if sealed
+#   configure → KV v2 at secret/, Kubernetes auth, policies from Git, role for ESO
+#   seed      → only paths that don't exist yet (never overwrites a value)
+# Usage: openbao-init.sh [unseal]   ("unseal" stops after unsealing)
+#
+# SECURITY: the unseal key and the root token never appear in output, logs or on a
+# command line. They go from the init file through stdin into the pod (the key to
+# `bao write sys/unseal key=-`, the token to the BAO_TOKEN variable of a shell).
+# Seed values are generated with openssl and piped the same way.
+# shellcheck source=scripts/lib.sh
+source "$(dirname "$0")/lib.sh"
+require_tools kubectl jq openssl
+
+export KUBECONFIG="$KUBECONFIG_FILE"
+INIT_FILE="$ENV_HOME/openbao-init.json"
+NS=openbao
+POD=openbao-0
+MODE="${1:-all}"
+
+bao()        { kubectl -n "$NS" exec -i "$POD" -- bao "$@"; }
+bao_status() { kubectl -n "$NS" exec "$POD" -- bao status -format=json 2>/dev/null || true; }   # exits 2 while sealed
+
+# Runs a shell command in the pod as root (token read from stdin, never on a command
+# line). Whatever the caller pipes in is passed on after the token line.
+bao_root() {
+  { jq -r '.root_token' "$INIT_FILE"; cat; } |
+    kubectl -n "$NS" exec -i "$POD" -- sh -c "read -r BAO_TOKEN; export BAO_TOKEN; $1"
+}
+
+# --- Wait for the pod --------------------------------------------------------------
+log "Waiting for OpenBao ($NS/$POD) to be running"
+for _ in $(seq 60); do
+  [ "$(kubectl -n "$NS" get pod "$POD" -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ] \
+    && [ -n "$(bao_status)" ] && break
+  sleep 5
+done
+[ -n "$(bao_status)" ] || die "OpenBao is not answering (kubectl -n $NS get pods)"
+
+# --- Init ------------------------------------------------------------------------------
+if [ "$(bao_status | jq -r '.initialized')" != true ]; then
+  [ -e "$INIT_FILE" ] && die "OpenBao is NOT initialized but $INIT_FILE exists: it belongs to another cluster. Move it away and run again (it is not overwritten)."
+  log "Initializing OpenBao (1 key share; keys go to $INIT_FILE, never to the output)"
+  ensure_private_dir "$ENV_HOME"
+  tmp="$(umask 077; mktemp "$ENV_HOME/openbao-init.XXXXXX")"
+  if ! kubectl -n "$NS" exec "$POD" -- bao operator init -key-shares=1 -key-threshold=1 -format=json > "$tmp" \
+     || ! jq -e '.root_token and (.unseal_keys_b64 | length == 1)' "$tmp" >/dev/null; then
+    rm -f "$tmp"
+    die "bao operator init failed"
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$INIT_FILE"
+else
+  log "OpenBao already initialized"
+fi
+[ -f "$INIT_FILE" ] || die "OpenBao is initialized but $INIT_FILE is missing: the keys are lost. Recreate the environment (make down && make up)."
+chmod 600 "$INIT_FILE"
+
+# --- Unseal ----------------------------------------------------------------------------
+if [ "$(bao_status | jq -r '.sealed')" = true ]; then
+  log "Unsealing OpenBao"
+  jq -j '.unseal_keys_b64[0]' "$INIT_FILE" | bao write -format=json sys/unseal key=- >/dev/null
+  [ "$(bao_status | jq -r '.sealed')" = false ] || die "unseal failed"
+fi
+log "OpenBao unsealed"
+[ "$MODE" = unseal ] && exit 0
+
+# --- Configure (idempotent) ---------------------------------------------------------------
+log "Configuring: KV v2, Kubernetes auth, policies, ESO role"
+mounts="$(bao_root 'bao secrets list -format=json' </dev/null)"
+if ! jq -e 'has("secret/")' <<<"$mounts" >/dev/null; then
+  bao_root 'bao secrets enable -path=secret -version=2 kv' </dev/null >/dev/null
+fi
+
+auths="$(bao_root 'bao auth list -format=json' </dev/null)"
+if ! jq -e 'has("kubernetes/")' <<<"$auths" >/dev/null; then
+  bao_root 'bao auth enable kubernetes' </dev/null >/dev/null
+fi
+# In-cluster: OpenBao validates tokens with its own service account (authDelegator).
+bao_root 'bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443' </dev/null >/dev/null
+
+# Policies: every platform/openbao/policies/<name>.hcl becomes policy <name>.
+for policy in "$REPO_ROOT"/platform/openbao/policies/*.hcl; do
+  name="$(basename "$policy" .hcl)"
+  bao_root "bao policy write $name -" < "$policy" >/dev/null
+done
+
+# ESO authenticates with its own service account (external-secrets/external-secrets).
+bao_root 'bao write auth/kubernetes/role/external-secrets \
+  bound_service_account_names=external-secrets \
+  bound_service_account_namespaces=external-secrets \
+  policies=external-secrets \
+  token_ttl=15m token_max_ttl=1h' </dev/null >/dev/null
+
+# --- Seed (only missing paths; values never printed) ----------------------------------------
+seed() {   # seed <path> <key> <value-generator>; extra fixed fields via SEED_EXTRA
+  local path=$1 key=$2 gen=$3
+  if bao_root "bao kv metadata get -mount=secret $path" </dev/null >/dev/null 2>&1; then
+    log "Seed: secret/$path already exists (kept)"
+    return
+  fi
+  log "Seed: creating secret/$path"
+  "$gen" | bao_root "bao kv put -mount=secret $path ${SEED_EXTRA:-} $key=-" >/dev/null
+}
+random_password() { openssl rand -base64 24 | tr -d '\n'; }
+demo_message()    { printf 'hello-from-openbao-%s' "$(openssl rand -hex 4)"; }
+
+SEED_EXTRA="admin-user=admin" seed platform/monitoring/grafana-admin admin-password random_password
+seed platform/demo/example message demo_message
+
+log "OpenBao ready (root token and unseal key: $INIT_FILE)"
