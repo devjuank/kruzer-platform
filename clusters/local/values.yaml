@@ -5,7 +5,7 @@
 env: local
 
 repo:
-  url: git@github.com:devjuank/kruzer-platform.git   # the only place the repo owner appears
+  url: git@github.com:kruzer-platform/kruzer-platform.git   # the only place the repo owner appears
   revision: main
 
 components:
