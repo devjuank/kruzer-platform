@@ -1,0 +1,30 @@
+{{- with .Values.components.openbao }}
+{{- if .enabled }}
+# Stays Progressing until it is initialized and unsealed (bootstrap runs
+# scripts/openbao-init.sh), so later waves wait for it (plan §9).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: openbao
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "openbao") | nindent 8 }}
+        valuesObject:
+          server:
+            ingress:
+              hosts:
+                - host: bao.{{ include "apps.domain" $ }}
+                  paths: []
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "openbao") | nindent 2 }}
+{{- end }}
+{{- end }}

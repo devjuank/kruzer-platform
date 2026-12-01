@@ -1,0 +1,45 @@
+# OpenBao (plan §8): secrets backend for local environments only. EKS uses AWS
+# Secrets Manager behind the same ClusterSecretStore (platform-secrets).
+# Initialized, unsealed and configured by scripts/openbao-init.sh (not by Git:
+# its config is not a Kubernetes resource). bao.<domain> is injected by
+# apps/templates/openbao.yaml.
+
+global:
+  # TLS between clients and OpenBao is out of scope in phase 0 (plain HTTP in-cluster).
+  tlsDisable: true
+
+# Not used: workloads read Kubernetes Secrets materialized by External Secrets.
+injector:
+  enabled: false
+csi:
+  enabled: false
+
+server:
+  # Standalone, persistent (not dev mode). The chart's default standalone config
+  # uses the pebbledb storage backend on the data volume (plan §8, deviation noted).
+  standalone:
+    enabled: true
+  ha:
+    enabled: false
+  dataStorage:
+    enabled: true
+    size: 1Gi
+    # storageClass: null → the cluster's default (local-path locally)
+
+  # Lets OpenBao validate service account tokens (Kubernetes auth for ESO).
+  authDelegator:
+    enabled: true
+
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    # Standalone: route to the main service, not the HA "active" one.
+    activeService: false
+    pathType: Prefix
+
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+ui:
+  enabled: true

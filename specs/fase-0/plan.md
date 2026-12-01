@@ -195,7 +195,8 @@ Otros: `make verify`, `make lint`, `make hooks`, `make unseal`, `make status`, `
 **Convención de rutas** (igual en OpenBao y AWS Secrets Manager): `platform/<namespace>/<nombre>` para la plataforma y, más adelante, `services/<servicio>/<nombre>`.
 
 **OpenBao** (solo local, namespace `openbao`):
-- Standalone con storage **raft** en un PVC (local-path) y 1 réplica. No es modo dev.
+- Standalone, persistente en un PVC (local-path) y 1 réplica. No es modo dev.
+  - **Desvío (T10):** el plan decía storage raft. El chart 0.30.8 (OpenBao 2.7) usa por defecto **pebbledb** para el modo standalone, y se mantiene ese default. Raft se había elegido como "el mismo camino que un HA futuro", pero OpenBao solo corre en local (en EKS el backend es AWS Secrets Manager), así que ese argumento no aplica. El default del chart es menos configuración propia.
 - UI en `bao.<domain>`, HTTP en local. `server.authDelegator.enabled: true`.
 - El readiness probe (`bao status`) falla mientras está sellado: la app queda `Progressing` y las waves siguientes esperan.
 
