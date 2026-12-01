@@ -61,7 +61,7 @@ Referencias: `plan.md` §N. CNI decidido: Cilium (D9).
   - `platform/openbao/values.yaml`, override local y app `openbao` (wave -2).
   - Verificar: PVC `Bound`. Pod `Running` y `0/1 Ready` (sellado, esperado). App `Progressing`, no `Degraded`. Hecho: `make verify` queda en ✘ solo en "todas las apps Healthy" hasta el unseal de T11 (esperado).
 
-- [ ] **T11 — Init, unseal y configuración de OpenBao** (§8, D4, D5)
+- [x] **T11 — Init, unseal y configuración de OpenBao** (§8, D4, D5)
   - `scripts/openbao-init.sh`, policy en Git, paso en `platform-up` y target `unseal`.
   - Verificar: OpenBao `Ready` y la app `Healthy`. `~/.kruzer/local/openbao-init.json` (600). La salida no contiene keys ni tokens (grep). Un segundo run no cambia nada. `multipass restart kruzer` → `make unseal` → `Ready`. Existen KV v2, Kubernetes auth, la policy, el role y las rutas de seed (sin mostrar valores).
 
