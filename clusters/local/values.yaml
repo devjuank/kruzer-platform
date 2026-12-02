@@ -4,6 +4,11 @@
 # (~/.kruzer/<env>/cluster.yaml) and the bootstrap injects them (plan §1, D2).
 env: local
 
+# Identity of this cluster: the `cluster` label on every metric (and on logs and traces
+# when they arrive). The domain and ingress IP of the same key come from the infra contract.
+cluster:
+  name: kruzer-local
+
 # GitHub organization that owns every Kruzer repo. The ONLY place the owner is written:
 # repo URLs and image names are derived from it (lint enforces it).
 github:

@@ -25,6 +25,23 @@ spec:
           prometheus:
             ingress:
               hosts: [prometheus.{{ $domain }}]
+            # Environment identity (plan §5.1, D11), from clusters/<env>/values.yaml only.
+            prometheusSpec:
+              # For whatever leaves Prometheus (Alertmanager today, a central store later).
+              externalLabels:
+                env: {{ $.Values.env | quote }}
+                cluster: {{ $.Values.cluster.name | quote }}
+              # So every series stored locally carries them too.
+              scrapeClasses:
+                - name: kruzer-environment
+                  default: true
+                  relabelings:
+                    - action: replace
+                      targetLabel: env
+                      replacement: {{ $.Values.env | quote }}
+                    - action: replace
+                      targetLabel: cluster
+                      replacement: {{ $.Values.cluster.name | quote }}
           alertmanager:
             ingress:
               hosts: [alertmanager.{{ $domain }}]

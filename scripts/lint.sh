@@ -148,6 +148,15 @@ for env_dir in clusters/*/; do
 done
 [ "$owner_ok" = 1 ] && pass "repo owner only in clusters/<env>/values.yaml (github.owner)"
 
+# --- 7. Environment identity: every environment names itself (plan §5.1) --------
+ident_ok=1
+for env_dir in clusters/*/; do
+  for key in .env .cluster.name; do
+    [ -n "$(yq -r "$key // \"\"" "$env_dir/values.yaml")" ] || { fail "$env_dir/values.yaml: $key is missing"; ident_ok=0; }
+  done
+done
+[ "$ident_ok" = 1 ] && pass "every environment defines env and cluster.name"
+
 echo
 if ((failed)); then echo "lint FAILED"; exit 1; fi
 echo "lint OK"
