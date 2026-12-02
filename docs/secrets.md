@@ -6,20 +6,27 @@ Values **never** go through Git or a chat. Services only read normal Kubernetes 
 
 ```
 backend                     ClusterSecretStore        ExternalSecret            Secret
-(OpenBao locally,     →     platform-secrets    →     (in Git, per service) →   (Kubernetes)
- AWS Secrets Manager                                   references only
+(OpenBao locally,     →     platform-secrets    →     (in Git, references   →   (Kubernetes)
+ AWS Secrets Manager        service-secrets            only)
  on EKS)
 ```
 
-- There is a single `ClusterSecretStore`, called **`platform-secrets`**. No `ExternalSecret` names the backend: migrating to AWS Secrets Manager changes the store and touches no service.
-- External Secrets logs into OpenBao with its own service account (Kubernetes auth), without static credentials, and can only read `platform/*` (policy in [`platform/openbao/policies/`](../platform/openbao/policies/)).
+- There are two `ClusterSecretStore`s on the same backend. No `ExternalSecret` names the backend: migrating to AWS Secrets Manager changes the stores and touches no service.
+
+  | Store | Usable from | Reads |
+  |---|---|---|
+  | **`platform-secrets`** | namespaces **without** the `kruzer.io/service` label (the platform) | `platform/*` |
+  | **`service-secrets`** | namespaces **with** the `kruzer.io/service` label (the services) | `services/*` |
+
+- **A service can never read a platform secret.** The store's namespace condition stops it in the cluster, and in the backend each store logs in with its own role, whose policy only covers its own paths (policies in [`platform/openbao/policies/`](../platform/openbao/policies/)). `make verify` checks both directions with a throwaway service namespace.
+- External Secrets logs into OpenBao with its own service account (Kubernetes auth), without static credentials.
 
 ## Path convention
 
 | For | Path in the backend |
 |---|---|
-| Platform components | `platform/<namespace>/<name>` |
-| Services (next phases) | `services/<service>/<name>` |
+| Platform components | `platform/<namespace>/<name>` (through `platform-secrets`) |
+| Services | `services/<service>/<name>` (through `service-secrets`) |
 
 The same paths are used in OpenBao and in AWS Secrets Manager.
 
@@ -78,7 +85,7 @@ Values that cannot be generated (they come from GitHub) are loaded by hand, once
 |---|---|---|---|
 | `github-app-key` | `platform/backstage/github-app`, `platform/argocd/github-app` | `private-key` | Private key of the GitHub App |
 | `github-oauth-client-secret` | `platform/backstage/github-oauth` | `client-secret` | Client secret of the OAuth App (portal sign-in) |
-| `ghcr-pull-token` | `platform/registry/ghcr-pull` | `token` | Classic token with only `read:packages`, to pull images from GHCR |
+| `ghcr-pull-token` | `platform/registry/ghcr-pull`, `services/shared/ghcr-pull` | `token` | Classic token with only `read:packages`, to pull images from GHCR. Two paths, one per store: every namespace labelled `kruzer.io/registry-pull=true` gets it as the `ghcr-pull` Secret |
 
 A copy of each value stays in `~/.kruzer/secrets/<name>` (`600`, outside the repo). `make down` keeps that folder and `make up` re-seeds any missing path from it. To rotate a value, load it again with the same command. How to create them: [Getting started](getting-started.md#one-time-github-setup-from-phase-1).
 

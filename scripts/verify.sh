@@ -195,17 +195,107 @@ if [ "$(values_cfg '.components.externalSecrets.enabled')" = true ]; then
   check "app Synced and Healthy (CA injection is not drift)" eso_app_ok 12
 fi
 
+# --- CloudNativePG operator (phase 1, T5) ------------------------------------------
+if [ "$(values_cfg '.components.cloudnativePg.enabled')" = true ]; then
+  cnpg_crds()   { for c in clusters poolers backups scheduledbackups; do kubectl get crd "$c.postgresql.cnpg.io" || return 1; done; }
+  cnpg_ready()  { kubectl -n cnpg-system rollout status deploy/cnpg-cloudnative-pg --timeout=5s; }
+  cnpg_webhook() { kubectl get mutatingwebhookconfiguration cnpg-mutating-webhook-configuration -o json | jq -e '[.webhooks[].clientConfig.caBundle // empty] | length > 0'; }
+  cnpg_app_ok() { [ "$(app_status cloudnative-pg)" = Synced/Healthy ]; }
+
+  echo "CloudNativePG operator"
+  check "CRDs installed (Cluster, Pooler, Backup, ScheduledBackup)" cnpg_crds
+  check "operator ready" cnpg_ready 12
+  check "webhook CA injected by the operator" cnpg_webhook 6
+  check "app Synced and Healthy (CA injection is not drift)" cnpg_app_ok 12
+fi
+
 # --- ClusterSecretStore (T13) -----------------------------------------------------
 if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
   backend="$(values_cfg '.components.secretStores.backend')"
-  store_ready()   { kubectl get clustersecretstore platform-secrets -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
-  store_backend() { [ "$(kubectl get clustersecretstore platform-secrets -o jsonpath='{.metadata.labels.kruzer\.io/secrets-backend}')" = "$backend" ]; }
-  only_store()    { [ "$(kubectl get clustersecretstores -o name | wc -l | tr -d ' ')" = 1 ]; }
+  store_ready()   { kubectl get clustersecretstore "$1" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
+  platform_ready() { store_ready platform-secrets; }
+  services_ready() { store_ready service-secrets; }
+  store_backend() { [ "$(kubectl get clustersecretstores -o json | jq -r --arg b "$backend" '[.items[] | select(.metadata.labels["kruzer.io/secrets-backend"] == $b)] | length')" = 2 ]; }
+  only_stores()   { [ "$(kubectl get clustersecretstores -o jsonpath='{.items[*].metadata.name}' | tr ' ' '\n' | sort | tr '\n' ' ')" = "platform-secrets service-secrets " ]; }
 
-  echo "ClusterSecretStore"
-  check "platform-secrets Ready (ESO authenticates to $backend)" store_ready 12
-  check "platform-secrets uses the env backend ($backend)" store_backend
-  check "it is the only ClusterSecretStore (ExternalSecrets never name a backend)" only_store
+  # Isolation (D7): a throwaway namespace labelled as a service may use service-secrets
+  # but not platform-secrets. Created and deleted by this check; never holds a value.
+  ISO_NS=kruzer-verify-isolation
+  iso_setup() {
+    kubectl create namespace "$ISO_NS" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/service=verify -o yaml | kubectl apply -f - >/dev/null
+    for store in platform-secrets service-secrets; do
+      kubectl apply -f - >/dev/null <<EOF
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: via-$store, namespace: $ISO_NS }
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: $store }
+  target: { name: via-$store }
+  data:
+    - secretKey: value
+      remoteRef: { key: $( [ "$store" = platform-secrets ] && echo platform/demo/example || echo services/verify/example ), property: message }
+EOF
+    done
+  }
+  es_reason() { kubectl -n "$ISO_NS" get externalsecret "via-$1" -o json | jq -r '.status.conditions[]? | select(.type == "Ready") | "\(.status) \(.reason) \(.message)"'; }
+  iso_platform_denied() { es_reason platform-secrets | grep -iE 'not allowed|namespace' >/dev/null; }
+  # service-secrets is allowed in that namespace: it reaches OpenBao (the path does not
+  # exist, so it fails on "not found", not on the namespace condition).
+  iso_services_allowed() { local r; r="$(es_reason service-secrets)"; [ -n "$r" ] && ! grep -iE 'not allowed' <<<"$r" >/dev/null; }
+
+  echo "ClusterSecretStores (platform-secrets, service-secrets)"
+  check "platform-secrets Ready (ESO authenticates to $backend)" platform_ready 12
+  check "service-secrets Ready (ESO authenticates to $backend)" services_ready 12
+  check "both use the env backend ($backend)" store_backend
+  check "they are the only ClusterSecretStores (ExternalSecrets never name a backend)" only_stores
+  iso_setup
+  check "a service namespace cannot use platform-secrets" iso_platform_denied 12
+  check "a service namespace can use service-secrets" iso_services_allowed 12
+  kubectl delete namespace "$ISO_NS" --wait=false >/dev/null 2>&1 || true
+fi
+
+# --- Image pull secret ghcr-pull (phase 1, T7; plan D6, D7) ---------------------------
+# Two throwaway namespaces labelled registry-pull=true, one of them also a service: each
+# must get ghcr-pull through its own store, and GHCR must accept the credential inside.
+# The token goes from the Secret to curl through stdin (-K -): never printed.
+if [ "$(values_cfg '.components.registryPull.enabled')" = true ]; then
+  RP_PLATFORM=kruzer-verify-pull-platform
+  RP_SERVICE=kruzer-verify-pull-service
+  REGISTRY="$(values_cfg '.registry')"
+  rp_setup() {
+    kubectl create namespace "$RP_PLATFORM" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/registry-pull=true -o yaml | kubectl apply -f - >/dev/null
+    kubectl create namespace "$RP_SERVICE" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/registry-pull=true kruzer.io/service=verify -o yaml | kubectl apply -f - >/dev/null
+  }
+  ces_ready() {
+    for c in ghcr-pull-platform ghcr-pull-services; do
+      kubectl get clusterexternalsecret "$c" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' || return 1
+    done
+  }
+  pull_secret_type() { [ "$(kubectl -n "$1" get secret ghcr-pull -o jsonpath='{.type}')" = kubernetes.io/dockerconfigjson ]; }
+  pull_secret_works() {
+    local pw
+    pw="$(kubectl -n "$1" get secret ghcr-pull -o json | jq -r '.data[".dockerconfigjson"]' | base64 -d | jq -r --arg r "$REGISTRY" '.auths[$r].password')"
+    [ -n "$pw" ] || return 1
+    printf 'user = "kruzer:%s"\n' "$pw" \
+      | curl -sf --max-time 10 -K - "https://$REGISTRY/token?service=$REGISTRY&scope=repository:$REPO_SLUG:pull" | jq -e '.token | length > 0'
+  }
+  rp_platform_type() { pull_secret_type "$RP_PLATFORM"; }
+  rp_service_type()  { pull_secret_type "$RP_SERVICE"; }
+  rp_platform_ok()   { pull_secret_works "$RP_PLATFORM"; }
+  rp_service_ok()    { pull_secret_works "$RP_SERVICE"; }
+
+  echo "Image pull secret ghcr-pull"
+  check "ClusterExternalSecrets ghcr-pull-platform and ghcr-pull-services Ready" ces_ready 12
+  rp_setup
+  check "a platform namespace gets ghcr-pull (dockerconfigjson, through platform-secrets)" rp_platform_type 24
+  check "a service namespace gets ghcr-pull (dockerconfigjson, through service-secrets)" rp_service_type 24
+  check "$REGISTRY accepts the credential from the platform namespace" rp_platform_ok 6
+  check "$REGISTRY accepts the credential from the service namespace too" rp_service_ok 6
+  kubectl delete namespace "$RP_PLATFORM" "$RP_SERVICE" --wait=false >/dev/null 2>&1 || true
 fi
 
 # --- External Secrets end to end (T14, acceptance criterion 7) ----------------------

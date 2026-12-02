@@ -61,7 +61,7 @@ Checked on 2026-12-01. Each task re-checks its own versions before pinning them.
 | mkdocs-techdocs-core | pinned in `kruzer-portal/requirements-techdocs.txt` | Backstage image |
 | Backstage Helm chart | `2.12.0` | `kruzer-platform/clusters/local/values.yaml` |
 | CloudNativePG chart | `0.29.2` (operator `1.30.2`) | `kruzer-platform/clusters/local/values.yaml` |
-| Postgres (portal) | `ghcr.io/cloudnative-pg/postgresql` 18.x, pinned by tag in T5 | `platform/backstage/` |
+| Postgres (portal) | `ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-minimal-trixie` (chosen in T5: dated tags are immutable, while `18.7-minimal-trixie` is rebuilt; `minimal` because Backstage needs no extensions) | `platform/backstage/` |
 | Go (template) | `1.27.4` | template `go.mod` + Dockerfile |
 | golangci-lint (template) | `v2.15.0` | template `Makefile` + CI |
 | Go MCP SDK (`/mcp` option) | `github.com/modelcontextprotocol/go-sdk`, pinned in T15 | template `go.mod` |
@@ -398,5 +398,7 @@ Filled in as the tasks run (same format as phase 0 §14).
 **Check 2 in a signed-in browser (Juank)**: ✘. Both the portal URL and the control URL show "The redirect_uri is not associated with this application". GitHub does not treat `portal.<IP>.nip.io` as a subdomain of `nip.io` (most likely because `nip.io` is on the public suffix list). D3 falls back to its approved alternative.
 
 **Consequence of 3a and 3b**: "public images need no pull secret" is false for new packages, and the App cannot replace the `read:packages` PAT. Juank chose option A: `ghcr-pull` in every namespace (D6 updated).
+
+**T7 — D6 meets D7**: `ghcr-pull` must reach service namespaces too, but service namespaces cannot read `platform/*` (D7). The `read:packages` token is therefore written to two paths, `platform/registry/ghcr-pull` (through `platform-secrets`, for platform namespaces such as `backstage`) and `services/shared/ghcr-pull` (through `service-secrets`, for service namespaces), and two `ClusterExternalSecret`s select the namespaces with `kruzer.io/registry-pull=true`, split by the `kruzer.io/service` label. Services gain no access they did not have: the token is their pull credential anyway. `services/shared/` is the place for values every service may read. `make verify` checks the credential against GHCR from both kinds of namespace instead of pulling a private test image (the T1 test images were deleted); the first real private pull is the portal image in T12.
 
 **T2 — deviation**: `registry` holds only the host (`ghcr.io`), not `ghcr.io/<owner>` as the first draft of §5 showed. GHCR always namespaces images by owner, so writing the owner there would repeat it; image names are `<registry>/<github.owner>/<name>`.

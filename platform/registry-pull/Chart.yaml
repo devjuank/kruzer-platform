@@ -1,0 +1,5 @@
+apiVersion: v2
+name: registry-pull
+description: ghcr-pull image pull secret in every namespace that runs Kruzer images (plan D6)
+type: application
+version: 0.1.0

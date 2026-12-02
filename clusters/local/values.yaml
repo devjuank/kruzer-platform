@@ -57,6 +57,11 @@ components:
     repo: https://charts.external-secrets.io
     chart: external-secrets
     version: 2.15.0
+  cloudnativePg:
+    enabled: true
+    repo: https://cloudnative-pg.github.io/charts
+    chart: cloudnative-pg
+    version: 0.29.2   # operator 1.30.2
   secretStores:
     enabled: true
     backend: openbao   # future EKS: aws-secrets-manager
@@ -66,4 +71,6 @@ components:
     chart: kube-prometheus-stack
     version: 94.3.0
   secretsDemo:
+    enabled: true
+  registryPull:
     enabled: true
