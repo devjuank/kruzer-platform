@@ -76,15 +76,15 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
 
 ## PR 2 — `kruzer-platform` · `phase-1/data-and-registry`
 
-- [ ] **T5 — CloudNativePG operator** (§3, §11)
+- [x] **T5 — CloudNativePG operator** (§3, §11)
   - App `cloudnative-pg` (wave -1), `platform/cloudnative-pg/values.yaml`, CRD schemas for kubeconform. Pick and pin the Postgres 18.x image tag for T12.
   - Verify: CRDs installed, operator `Ready`, app `Synced`/`Healthy`. `make lint` validates a sample `Cluster`. New `make verify` check.
 
-- [ ] **T6 — Service secrets store and policy** (§2 D7)
+- [x] **T6 — Service secrets store and policy** (§2 D7)
   - Policy `external-secrets-services.hcl` (`services/*`, read), a separate OpenBao role for it, store `service-secrets` (namespaces labelled `kruzer.io/service`), and `platform-secrets` limited to namespaces without that label. `docs/secrets.md` documents `services/<service>/<name>`.
   - Verify: in a namespace labelled as a service, an ExternalSecret on `service-secrets` syncs and one on `platform-secrets` is rejected. `secrets-demo` and Grafana keep working. Both stores `Ready`.
 
-- [ ] **T7 — GHCR pull secret** (§2 D6)
+- [x] **T7 — GHCR pull secret** (§2 D6)
   - App `registry-pull` (wave 1): `ClusterExternalSecret` → `ghcr-pull` (`kubernetes.io/dockerconfigjson`) in namespaces labelled `kruzer.io/registry-pull=true`, from the `read:packages` PAT (D6; T1 showed the App cannot pull).
   - Verify: a labelled test namespace gets the secret. A test pod pulls a private test image of the org (deleted afterwards). The secret's content is never printed (only its type and keys are checked).
 
