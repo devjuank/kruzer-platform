@@ -101,19 +101,19 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
 
 ## PR 4 — `kruzer-platform` · `phase-1/portal-deploy`
 
-- [ ] **T10 — Portal secrets and Argo CD account** (§7, §8)
+- [x] **T10 — Portal secrets and Argo CD account** (§7, §8)
   - Seeds in `openbao-init.sh`: `platform/backstage/postgres` and `platform/backstage/mcp-token` (random, only if missing). Argo CD local account `backstage` (`apiKey`, `role:readonly`) in `platform/argocd/values.yaml`. `scripts/argocd-backstage-token.sh` (called by `bootstrap.sh`, idempotent, writes to OpenBao only if missing). Warning in `make up` when a provided secret is missing (§7).
   - Verify: paths exist (keys checked, values never shown). A second `make up` does not rotate anything (hash before/after). The token can read applications and cannot sync (API 403).
 
-- [ ] **T11 — `kruzer-platform` in the catalog**
+- [x] **T11 — `kruzer-platform` in the catalog**
   - `catalog-info.yaml` (Component, owner `group:platform`, system `kruzer`, techdocs-ref) and `mkdocs.yml` over `docs/`.
   - Verify: `mkdocs build --strict` locally (same pinned version as the image). `make lint` checks the `nav`.
 
-- [ ] **T12 — Backstage deployment** (§8, §11)
+- [x] **T12 — Backstage deployment** (§8, §11)
   - App `backstage` (wave 2): ExternalSecrets (OAuth, App, Postgres, MCP token, Argo CD token), CNPG `Cluster` `portal-db` (1 instance, 1 Gi local-path), chart `2.12.0` with the pinned image and `ghcr-pull`, Ingress `portal.<domain>`, service account + read-only `ClusterRole` for the Kubernetes plugin, URLs of Argo CD, Grafana and OpenBao from the domain. `make urls` shows the portal.
   - Verify: app `Synced`/`Healthy`, `/healthcheck` 200 through the ingress. Criterion 11: marker row → delete the Backstage pod → row still there. New `make verify` checks. The sign-in redirect check moves to T16: GitHub sign-in is configured in T14 (PR 5), and the image deployed here has no sign-in provider in production.
 
-- [ ] **T13 — Capacity** (§13)
+- [x] **T13 — Capacity** (§13)
   - Measure the VM at rest with the portal (`kubectl top nodes/pods`, `free -m` in the VM).
   - Verify: numbers recorded in `plan.md` §13 and in `docs/architecture.md` (capacity). If free memory drops under 1.5 GB, stop and ask.
 

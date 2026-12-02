@@ -339,10 +339,13 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
     [ -n "$INGRESS_IP" ] && resolve=(--resolve "argocd.$DOMAIN:80:$INGRESS_IP")
     kubectl -n "$BS_NS" get secret backstage-secrets -o jsonpath='{.data.ARGOCD_TOKEN}' | base64 -d \
       | xargs -0 printf 'header = "Authorization: Bearer %s"\n' \
-      | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - -X "$method" ${resolve[@]+"${resolve[@]}"} "http://argocd.$DOMAIN/api/v1$path"
+      | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - -X "$method" ${resolve[@]+"${resolve[@]}"} \
+          -H 'Content-Type: application/json' ${3:+-d "$3"} "http://argocd.$DOMAIN/api/v1$path"
   }
   bs_token_reads()   { [ "$(argocd_with_token GET /applications)" = 200 ]; }
-  bs_token_no_sync() { [ "$(argocd_with_token POST /applications/backstage/sync)" = 403 ]; }
+  # A well-formed sync request (JSON body, dry run), so the only possible rejection is
+  # the permission one: without a body Argo CD answers 415 before checking permissions.
+  bs_token_no_sync() { [ "$(argocd_with_token POST /applications/backstage/sync '{"dryRun": true}')" = 403 ]; }
 
   # Criterion 11: data in the portal's Postgres survives a restart of the Backstage pod.
   # A marker row is written, the pod is deleted, and the row must still be there.
