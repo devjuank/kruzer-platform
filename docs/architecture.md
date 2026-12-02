@@ -120,13 +120,18 @@ Approved with the phase 1 plan on 2026-12-01. Detail in `kruzer-platform/specs/p
 - Still out of scope: TLS, metrics persistence and backups.
 
 ## Environments
+Decided in phase 1 (spec "Environments"). **Only the `env`/`cluster` labels are implemented so far**; the rest is decided and recorded here so no phase closes the door to it.
+
+### Platform environments
+Each environment is its own cluster with its own Argo CD.
+
 | Environment | Where | What for | When |
 |---|---|---|---|
-| **Local** | RKE2 in a VM with Multipass | Developing the platform; the services being built can also be deployed there | Phase 0 |
-| **Staging** | EKS | Testing changes in production conditions before promoting | When there is something productive to protect |
-| **Production** | EKS | Real services | When there are services for users |
+| **`local`** | RKE2 in a VM with Multipass (on the Mac) | The development environment of the platform itself. The name stays `local` | Phase 0 |
+| **`prod`** | EKS | Real services | Next environment, when there is something productive to run |
+| **`staging`** | EKS | Testing changes in production conditions before promoting | Optional: only if Kruzer becomes a commercial product |
 
-- **The repo is designed for several environments from phase 0**: a common base and per-environment overlays or values. What changes between environments is isolated there and the base assumes nothing about RKE2.
+- **The repo is designed for several environments from phase 0**: a common base and per-environment overlays or values (`clusters/<env>/`). What changes between environments is isolated there and the base assumes nothing about RKE2.
 - **Expected differences between local and EKS**, which every phase has to take into account:
   - **Secrets**: OpenBao locally; AWS Secrets Manager on EKS (the same External Secrets and the same paths).
   - **Cloud identity**: does not exist locally; EKS Pod Identity on EKS.
@@ -135,8 +140,33 @@ Approved with the phase 1 plan on 2026-12-01. Detail in `kruzer-platform/specs/p
   - **Databases** (from phase 1): Postgres in the cluster locally; RDS or Postgres with an operator on EKS (to be decided).
   - **Object storage** (Loki, Langfuse, agent conversations): to be decided locally; S3 on EKS.
   - **Agent isolation** (phases 2 and 4): gVisor needs node configuration (on EKS, with AMIs or dedicated node groups), and network policies are handled by Cilium, chosen as the CNI in both environments (it includes per-domain policies). Kata with Firecracker on AWS requires bare metal instances.
-- **Risk**: local and EKS are never identical. That is why staging exists on EKS and not locally.
-- **Cost**: EKS charges for the control plane per cluster plus the nodes; staging and production double that cost. They are created only when needed.
+- **Risk**: local and EKS are never identical. If `staging` ever exists, it lives on EKS, not locally.
+- **Cost**: EKS charges for the control plane per cluster plus the nodes; each extra environment adds that cost. Environments are created only when needed.
+
+### One Argo CD per cluster (pull-based)
+- Each cluster runs its own Argo CD and pulls its configuration from Git (`clusters/<env>/`).
+- Why: the local cluster is not reachable from the cloud, so a central Argo CD could not manage it.
+- Hub-and-spoke (one Argo CD managing several clusters) is only worth considering once `staging` and `prod` both exist on EKS.
+- The platform itself is promoted per cluster through the Git ref its root app tracks (`repo.revision`); the details belong to the EKS phase.
+
+### Observability topology
+- **`local`** keeps its own full stack, as today (Prometheus, Grafana, Alertmanager; Loki and Tempo from phase 3).
+- **On AWS, one central stack shared by `staging` and `prod`**: each cluster runs a lightweight collector (Prometheus in agent mode or the OpenTelemetry Collector) that ships metrics, logs and traces to a central store (Grafana with Mimir, Loki and Tempo). At first the central stack can live in the `prod` cluster; if it grows, it moves to a dedicated operations cluster.
+- **Benefits**: observability survives a cluster failure, there is one place to look and one place for alerts, and it is cheaper than a full stack per environment.
+- **Access control**: who can see `staging` is not necessarily who can see `prod` (Grafana permissions with Keycloak, phase 4).
+
+### Environment labels: `env` and `cluster` (implemented in phase 1)
+- Every metric carries `env` and `cluster`, taken from `clusters/<env>/values.yaml` (`env`, `cluster.name`), never hardcoded. Locally: `env=local`, `cluster=kruzer-local`.
+- Prometheus sets them twice from the same values: as **external labels** (for whatever leaves Prometheus: Alertmanager, the future central store) and through a **default scrape class** (so local queries and dashboards see them too). `make verify` checks both.
+- **Logs and traces** get the same labels when Loki and Tempo arrive (phase 3). They are the common convention to filter and correlate any signal by environment and cluster.
+
+### Services across environments
+- Services are multi-environment from day one: the Go template generates `deploy/base` plus one overlay per environment under `deploy/overlays/<env>`. Only `local` exists in phase 1.
+- Each cluster's ApplicationSet deploys `deploy/overlays/<its env>`, and only for repos that have that overlay: adding `deploy/overlays/prod` is how a service opts into `prod`.
+- **Promotion `local` → `prod`** (documented, not implemented yet; details in `kruzer-platform/specs/phase-1/plan.md` §6.1): a PR in the service repo sets the image tag in `deploy/overlays/prod` to a SHA already running in `local`. The same image is promoted, never rebuilt. Merging to `prod` needs a human, as the autonomy policy says. Rollback is a PR (or a revert) back to the previous SHA.
+
+### Environments for the services built on Kruzer
+The environments Kruzer **provides to services** (dev, staging and prod for the software built on Kruzer, for example as namespaces or clusters) are a separate topic from the platform's own environments. They will be designed in a later phase.
 
 ## Base plan (infra)
 Principle: the Makefile only creates the cluster and does the bootstrap. Everything else is deployed by **Argo CD through GitOps** from a repo.

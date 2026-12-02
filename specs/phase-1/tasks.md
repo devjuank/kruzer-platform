@@ -49,7 +49,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - `cluster.name: kruzer-local` in `clusters/local/values.yaml` (`env` already exists). `apps/templates/monitoring.yaml` injects both into the chart: `prometheusSpec.externalLabels` and a default scrape class with `replace` relabelings for `env` and `cluster`. Nothing hardcoded in `platform/monitoring/`. Lint: every `clusters/<env>/values.yaml` defines `env` and `cluster.name`.
   - Verify: new `make verify` check: `count(up) == count(up{env="local",cluster="kruzer-local"})`, and `/api/v1/status/config` shows the same `external_labels`. Changing `cluster.name` in a test render changes the rendered labels (lint render). Existing dashboards keep working. `make lint` green.
 
-- [ ] **T2c — Environment decisions in `docs/architecture.md`** (spec "Environments" 3, criterion 18)
+- [x] **T2c — Environment decisions in `docs/architecture.md`** (spec "Environments" 3, criterion 18)
   - Add an environments section to `docs/architecture.md` (in English, after T0):
     - the platform environments (`local`, `prod`, optional `staging`), each with its own cluster and Argo CD;
     - one Argo CD per cluster (pull-based) and why;
@@ -60,6 +60,10 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
     Mark them as decided but not implemented, except the labels.
   - Verify: every decision in the spec's "Environments" section appears, with no contradiction to `plan.md` §6.1. `make lint` green (links and anchors).
+
+## PR 1b — `kruzer-platform` · `phase-1/github-setup`
+
+Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only applies `main`.
 
 - [ ] **T3 — Protect `main`** (§10, D1)
   - `scripts/protect-main.sh`, `make protect-main REPO=<name>`, `.githooks/pre-push` refusing `main`. Apply to `kruzer-platform` (public: rulesets are free). Repo settings: squash merge only, delete branch on merge.
