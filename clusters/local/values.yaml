@@ -19,6 +19,8 @@ github:
     name: kruzer-platform-app
     id: 6016921
     installationId: 188055280
+    # Public, like the OAuth client ID; the App's config schema in Backstage requires it.
+    clientId: Iv23li5y3YTRpcA5bkWm  # gitleaks:allow
   # OAuth App "Kruzer Portal (local)", portal sign-in. A client ID is public (it is in the
   # sign-in URL); the client secret is in OpenBao. Hence the gitleaks:allow on this line only.
   oauthClientId: Ov23liQ5j9edsQ6GpbZ9  # gitleaks:allow

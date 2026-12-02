@@ -359,6 +359,45 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
     psql_portal "DELETE FROM kruzer_verify WHERE id = '$BS_MARK'" >/dev/null
   }
 
+  # Sign-in (T16, moved from T12): GitHub with the OAuth App of the values, and the
+  # callback on this environment's portal hostname (plan D3).
+  bs_signin() {
+    local loc resolve=() cb
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "portal.$DOMAIN:80:$INGRESS_IP")
+    loc="$(curl -s -o /dev/null -w '%{redirect_url}' --max-time 10 ${resolve[@]+"${resolve[@]}"} "http://portal.$DOMAIN/api/auth/github/start?env=production")"
+    cb="$(jq -rn --arg u "http://portal.$DOMAIN/api/auth/github/handler/frame" '$u|@uri')"
+    [[ "$loc" == https://github.com/login/oauth/authorize?* ]] &&
+      [[ "$loc" == *"client_id=$(values_cfg '.github.oauthClientId')"* ]] &&
+      [[ "$loc" == *"redirect_uri=$cb"* ]]
+  }
+  # The portal's API with the static MCP token (plan D8), read from the Secret through
+  # stdin: never printed, never on a command line.
+  portal_api() {
+    local resolve=()
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "portal.$DOMAIN:80:$INGRESS_IP")
+    kubectl -n "$BS_NS" get secret backstage-secrets -o jsonpath='{.data.MCP_TOKEN}' | base64 -d \
+      | xargs -0 printf 'header = "Authorization: Bearer %s"\n' \
+      | curl -sf --max-time 60 -K - ${resolve[@]+"${resolve[@]}"} "http://portal.$DOMAIN/api$1"
+  }
+  bs_components() {
+    local names
+    names="$(portal_api '/catalog/entities/by-query?filter=kind=component' | jq -r '[.items[].metadata.name] | sort | join(" ")')"
+    [[ " $names " == *" kruzer-platform "* && " $names " == *" kruzer-portal "* ]]
+  }
+  bs_user() { portal_api '/catalog/entities/by-name/user/default/devjuank' | jq -e '.metadata.name == "devjuank"'; }
+  # TechDocs are built on demand: trigger the build, then the metadata must exist.
+  bs_techdocs() {
+    local c
+    for c in kruzer-platform kruzer-portal; do
+      portal_api "/techdocs/sync/default/component/$c" >/dev/null || true
+      portal_api "/techdocs/metadata/techdocs/default/component/$c" | jq -e --arg c "$c" '.site_name == $c' || return 1
+    done
+  }
+  bs_links() {
+    portal_api '/catalog/entities/by-name/component/default/kruzer-portal' \
+      | jq -e --arg u "http://argocd.$DOMAIN/applications/argocd/backstage" '[.metadata.links[]?.url] | index($u) != null'
+  }
+
   echo "Portal (Backstage)"
   check "app Synced and Healthy" bs_app_ok 24
   check "Postgres portal-db healthy (CloudNativePG)" bs_db_ok 24
@@ -369,6 +408,11 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
   check "Argo CD token of the portal can read applications" bs_token_reads 6
   check "Argo CD token of the portal cannot sync (read-only)" bs_token_no_sync 6
   check "Postgres data survives a restart of the Backstage pod (criterion 11)" bs_persist
+  check "sign-in redirects to GitHub with the OAuth App and this portal's callback (criterion 2)" bs_signin 12
+  check "catalog has kruzer-platform and kruzer-portal (GitHub discovery; criterion 3)" bs_components 60
+  check "catalog has the user devjuank (catalog/org.yaml)" bs_user 12
+  check "TechDocs of kruzer-platform and kruzer-portal build and serve (criterion 3)" bs_techdocs 12
+  check "kruzer-portal has its Argo CD link (catalog module, environment URLs)" bs_links 24
 fi
 
 # --- External Secrets end to end (T14, acceptance criterion 7) ----------------------
