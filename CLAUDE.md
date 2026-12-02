@@ -18,7 +18,10 @@ This repo is the **declarative definition of the deployed platform**: it creates
 
 ## Git workflow
 
-- **`main` is protected**: no direct pushes; changes land through pull requests with CI green. Juank merges.
+- **`main` is protected** (ruleset, `make protect-main`): no direct pushes; changes land through pull requests with CI green.
+- **Who merges, by risk**:
+  - **Claude may squash-merge its own PR** once CI is green, **only if every changed file is documentation**: `docs/**`, `specs/**` or another `*.md` file, **except `CLAUDE.md` and `AGENTS.md`** (they define the rules). Check the list with `gh pr diff <n> --name-only` right before merging.
+  - **Juank merges everything else**: anything Argo CD applies (`apps/`, `platform/`, `clusters/`, `bootstrap/`), scripts, the Makefile, CI, hooks, security configuration (`.gitleaks.toml`, `.gitignore`) and the rules. A PR that mixes both is Juank's.
 - **One branch and one PR per group of related tasks** (not per task). Branch names: `phase-N/<short-topic>`.
 - **Squash merge**, so `main` keeps one commit per PR.
 - Argo CD only applies what is on `main`. Prefer small PRs merged often so changes can be tested in the cluster. Temporarily pointing the local environment at a branch is allowed for large changes, but it must be reverted to `main` before the PR is merged.
