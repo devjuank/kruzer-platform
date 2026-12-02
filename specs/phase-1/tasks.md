@@ -69,7 +69,7 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
   - `scripts/protect-main.sh`, `make protect-main REPO=<name>`, `.githooks/pre-push` refusing `main`. Apply to `kruzer-platform` (public: rulesets are free). Repo settings: squash merge only, delete branch on merge.
   - Verify: `git push origin HEAD:main` from a test commit → rejected by GitHub (and by the hook). Running the script twice → one ruleset, unchanged. The required check names match the CI jobs.
 
-- [ ] **T4 — One-time GitHub setup and `make secret-load`** (§7)
+- [x] **T4 — One-time GitHub setup and `make secret-load`** (§7)
   - `scripts/secret-load.sh` + `make secret-load NAME=<name> [FILE=...]` (allow-listed names → paths; value through stdin; never echoed). `docs/getting-started.md`: create, in the org, the OAuth App (callback `http://portal.<VM-IP>.nip.io/api/auth/github/handler/frame`, D3) and the GitHub App `kruzer-platform-app` (permissions from `plan.md` §7, installed on the org with all repositories), plus the classic `read:packages` PAT (D6); then load them. `make up` remembers the last VM IP and, when it changes, prints the callback URL to update (D3). `docs/secrets.md`: new paths.
   - Juank creates the Apps and the PAT and loads them (the only manual step of the phase, plus the D3 callback update when the VM IP changes).
   - Verify: each name lands in its path (key names checked, values compared by hash, never shown), and a copy exists in `~/.kruzer/secrets/<name>` (600). After deleting the path in OpenBao, `make up` re-seeds it from that copy. An unknown name is refused. `make secret-load ... | cat` and the shell history hold no value (grep). `make lint` green.
