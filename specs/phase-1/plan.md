@@ -61,7 +61,7 @@ Checked on 2026-12-01. Each task re-checks its own versions before pinning them.
 | mkdocs-techdocs-core | pinned in `kruzer-portal/requirements-techdocs.txt` | Backstage image |
 | Backstage Helm chart | `2.12.0` | `kruzer-platform/clusters/local/values.yaml` |
 | CloudNativePG chart | `0.29.2` (operator `1.30.2`) | `kruzer-platform/clusters/local/values.yaml` |
-| Postgres (portal) | `ghcr.io/cloudnative-pg/postgresql` 18.x, pinned by tag in T5 | `platform/backstage/` |
+| Postgres (portal) | `ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-minimal-trixie` (chosen in T5: dated tags are immutable, while `18.7-minimal-trixie` is rebuilt; `minimal` because Backstage needs no extensions) | `platform/backstage/` |
 | Go (template) | `1.27.4` | template `go.mod` + Dockerfile |
 | golangci-lint (template) | `v2.15.0` | template `Makefile` + CI |
 | Go MCP SDK (`/mcp` option) | `github.com/modelcontextprotocol/go-sdk`, pinned in T15 | template `go.mod` |

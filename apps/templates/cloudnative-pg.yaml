@@ -1,0 +1,35 @@
+{{- with .Values.components.cloudnativePg }}
+{{- if .enabled }}
+# CloudNativePG operator (plan §3, §11): manages the Postgres clusters of the platform
+# (Backstage's first, wave 2). The foundation of "Postgres as a platform service".
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudnative-pg
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: cnpg
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "cloudnative-pg") | nindent 8 }}
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "cnpg-system") | nindent 2 }}
+  # The operator generates its own webhook certificate and injects the CA into its
+  # webhook configurations at runtime: not drift, so Argo CD must not revert it.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+{{- end }}
+{{- end }}

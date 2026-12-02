@@ -195,6 +195,20 @@ if [ "$(values_cfg '.components.externalSecrets.enabled')" = true ]; then
   check "app Synced and Healthy (CA injection is not drift)" eso_app_ok 12
 fi
 
+# --- CloudNativePG operator (phase 1, T5) ------------------------------------------
+if [ "$(values_cfg '.components.cloudnativePg.enabled')" = true ]; then
+  cnpg_crds()   { for c in clusters poolers backups scheduledbackups; do kubectl get crd "$c.postgresql.cnpg.io" || return 1; done; }
+  cnpg_ready()  { kubectl -n cnpg-system rollout status deploy/cnpg-cloudnative-pg --timeout=5s; }
+  cnpg_webhook() { kubectl get mutatingwebhookconfiguration cnpg-mutating-webhook-configuration -o json | jq -e '[.webhooks[].clientConfig.caBundle // empty] | length > 0'; }
+  cnpg_app_ok() { [ "$(app_status cloudnative-pg)" = Synced/Healthy ]; }
+
+  echo "CloudNativePG operator"
+  check "CRDs installed (Cluster, Pooler, Backup, ScheduledBackup)" cnpg_crds
+  check "operator ready" cnpg_ready 12
+  check "webhook CA injected by the operator" cnpg_webhook 6
+  check "app Synced and Healthy (CA injection is not drift)" cnpg_app_ok 12
+fi
+
 # --- ClusterSecretStore (T13) -----------------------------------------------------
 if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
   backend="$(values_cfg '.components.secretStores.backend')"

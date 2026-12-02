@@ -1,0 +1,20 @@
+# CloudNativePG operator, common values for every environment (plan §3).
+# The Postgres clusters themselves (for example, Backstage's) live with the component
+# that uses them, not here. Image: the chart's appVersion (pinned by the chart version).
+
+crds:
+  create: true
+
+# Watches every namespace: each component owns its own Cluster resource.
+config:
+  clusterWide: true
+
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+# Off for now: the PodMonitor CRD comes with kube-prometheus-stack (wave 1), after this
+# app (wave -1), so the first sync of a fresh cluster would fail. Turned on together
+# with a Postgres dashboard when the operator moves after monitoring or the CRDs exist.
+monitoring:
+  podMonitorEnabled: false
