@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Refuses a push to main: changes land through pull requests (CLAUDE.md, Git workflow).
+# GitHub enforces it with a ruleset (make protect-main); this hook is the local safety net.
+# Enable with: make hooks   (git config core.hooksPath .githooks)
+set -euo pipefail
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ]; then
+    echo "pre-push: pushing to main is not allowed. Push a branch and open a pull request." >&2
+    exit 1
+  fi
+done
