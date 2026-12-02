@@ -1,0 +1,23 @@
+# TechDocs of kruzer-platform, rendered by the portal (Backstage) from docs/.
+site_name: kruzer-platform
+site_description: Declarative definition of the Kruzer platform (GitOps)
+repo_url: https://github.com/kruzer-platform/kruzer-platform
+edit_uri: edit/main/docs/
+
+nav:
+  - Getting started: getting-started.md
+  - Operations: operations.md
+  - Configuration: configuration.md
+  - Secrets: secrets.md
+  - Troubleshooting: troubleshooting.md
+  - Architecture: architecture.md
+
+# The docs also link to files outside docs/ (scripts, platform/, CLAUDE.md). Those links
+# work on GitHub; mkdocs cannot resolve them, so they are reported as info, not errors.
+validation:
+  links:
+    not_found: info
+    unrecognized_links: info
+
+plugins:
+  - techdocs-core

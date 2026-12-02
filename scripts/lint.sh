@@ -157,6 +157,15 @@ for env_dir in clusters/*/; do
 done
 [ "$ident_ok" = 1 ] && pass "every environment defines env and cluster.name"
 
+# --- 8. TechDocs: every page in mkdocs.yml's nav exists in docs/ (phase 1, T11) ------
+if [ -f mkdocs.yml ]; then
+  nav_ok=1
+  while IFS= read -r page; do
+    [ -f "docs/$page" ] || { fail "mkdocs.yml: nav page docs/$page does not exist"; nav_ok=0; }
+  done < <(yq -r '.nav[] | .. | select(tag == "!!str")' mkdocs.yml)
+  [ "$nav_ok" = 1 ] && pass "mkdocs.yml nav pages exist ($(yq -r '[.nav[] | .. | select(tag == "!!str")] | length' mkdocs.yml) pages)"
+fi
+
 echo
 if ((failed)); then echo "lint FAILED"; exit 1; fi
 echo "lint OK"
