@@ -113,10 +113,26 @@ step_root_app() {
     | kubectl apply --server-side --force-conflicts --field-manager=kruzer-bootstrap -f - >/dev/null
 }
 
+# --- 4b. Sign-in callback (plan D3) -------------------------------------------------
+# The OAuth App's callback holds the portal hostname, which contains the VM IP locally.
+# GitHub has no API to change it, so when the domain changes (VM recreated with a new
+# IP) say exactly what to paste. Shown once per domain; `make urls` always lists it.
+step_oauth_callback() {
+  [ -n "$(values_cfg '.github.oauthClientId // ""')" ] || return 0
+  local callback last="$ENV_HOME/oauth-callback"
+  callback="http://portal.$DOMAIN/api/auth/github/handler/frame"
+  [ -f "$last" ] && [ "$(cat "$last")" = "$callback" ] && return 0
+  warn "GitHub sign-in: the domain changed. Set the OAuth App's 'Authorization callback URL' to:"
+  warn "  $callback"
+  warn "  at https://github.com/organizations/$(values_cfg '.github.owner')/settings/applications (docs/operations.md)"
+  printf '%s\n' "$callback" > "$last"
+}
+
 step_deploy_key
 step_argocd
 step_repo_secret
 step_root_app
+step_oauth_callback
 
 # --- 5. OpenBao (only where it is the secrets backend) ---------------------------------
 # Argo CD deploys it; init/unseal/config are not Kubernetes resources (plan D5).

@@ -13,6 +13,15 @@ cluster:
 # repo URLs and image names are derived from it (lint enforces it).
 github:
   owner: kruzer-platform
+  # Identifiers only: not secret. The App's private key and the OAuth client secret are
+  # loaded into OpenBao with `make secret-load` (docs/getting-started.md).
+  app:                           # GitHub App: catalog, scaffolder, Argo CD (plan §7)
+    name: kruzer-platform-app
+    id: 6016921
+    installationId: 188055280
+  # OAuth App "Kruzer Portal (local)", portal sign-in. A client ID is public (it is in the
+  # sign-in URL); the client secret is in OpenBao. Hence the gitleaks:allow on this line only.
+  oauthClientId: Ov23liQ5j9edsQ6GpbZ9  # gitleaks:allow
 
 # Container registry host. Images are <registry>/<github.owner>/<name> (GHCR namespaces by owner).
 registry: ghcr.io

@@ -15,20 +15,14 @@ source "$(dirname "$0")/lib.sh"
 require_tools kubectl jq openssl
 
 export KUBECONFIG="$KUBECONFIG_FILE"
-INIT_FILE="$ENV_HOME/openbao-init.json"
-NS=openbao
-POD=openbao-0
+INIT_FILE="$OPENBAO_INIT_FILE"
+NS="$OPENBAO_NS"
+POD="$OPENBAO_POD"
 MODE="${1:-all}"
 
 bao()        { kubectl -n "$NS" exec -i "$POD" -- bao "$@"; }
 bao_status() { kubectl -n "$NS" exec "$POD" -- bao status -format=json 2>/dev/null || true; }   # exits 2 while sealed
-
-# Runs a shell command in the pod as root (token read from stdin, never on a command
-# line). Whatever the caller pipes in is passed on after the token line.
-bao_root() {
-  { jq -r '.root_token' "$INIT_FILE"; cat; } |
-    kubectl -n "$NS" exec -i "$POD" -- sh -c "read -r BAO_TOKEN; export BAO_TOKEN; $1"
-}
+# bao_root (root shell in the pod, token through stdin) comes from lib.sh.
 
 # --- Wait for the pod --------------------------------------------------------------
 log "Waiting for OpenBao ($NS/$POD) to be running"
@@ -125,5 +119,22 @@ demo_message()    { printf 'hello-from-openbao-%s' "$(openssl rand -hex 4)"; }
 
 SEED_EXTRA="admin-user=admin" seed platform/monitoring/grafana-admin admin-password random_password
 seed platform/demo/example message demo_message
+
+# --- Provided values (plan §7): re-seed from ~/.kruzer/secrets/ when missing -------------
+# OpenBao is recreated with the VM; the local copies made by `make secret-load` survive.
+# A value that was never provided is not an error: the components that need it stay
+# Degraded until it is loaded, and this says how.
+while read -r name paths _; do
+  absent=0
+  for path in ${paths//,/ }; do bao_path_exists "$path" || absent=1; done
+  if [ "$absent" = 0 ]; then
+    log "Provided: $name already in OpenBao (kept)"
+  elif [ -s "$SECRETS_DIR/$name" ]; then
+    log "Provided: re-seeding $name from $SECRETS_DIR/$name"
+    openbao_put_provided "$name"
+  else
+    warn "Provided: $name is not loaded yet. See docs/getting-started.md, then: make secret-load NAME=$name"
+  fi
+done <<<"$PROVIDED_SECRETS"
 
 log "OpenBao ready (root token and unseal key: $INIT_FILE)"
