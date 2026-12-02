@@ -1,0 +1,23 @@
+# The portal's Postgres, managed by CloudNativePG (wave -1: before the app).
+# Backstage creates one database per plugin, so its role may create databases.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: portal-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  instances: {{ .Values.postgres.instances }}
+  imageName: {{ required "postgresImage is required" .Values.postgresImage }}
+  storage:
+    size: {{ .Values.postgres.storage }}
+  resources:
+    {{- toYaml .Values.postgres.resources | nindent 4 }}
+  bootstrap:
+    initdb:
+      database: backstage
+      owner: backstage
+      secret:
+        name: portal-db-credentials
+      postInitSQL:
+        - ALTER ROLE backstage CREATEDB

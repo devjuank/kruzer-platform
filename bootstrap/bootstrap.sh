@@ -142,6 +142,12 @@ if [ "$(values_cfg '.components.openbao.enabled')" = true ]; then
   "$REPO_ROOT/scripts/openbao-init.sh"
 fi
 
+# --- 5b. Portal's read-only Argo CD token (phase 1) -------------------------------------
+# Before waiting for the apps: the backstage app's ExternalSecret needs it.
+if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
+  "$REPO_ROOT/scripts/argocd-backstage-token.sh"
+fi
+
 "$REPO_ROOT/scripts/wait-apps.sh"
 
 # --- 7. ExternalSecrets ready ------------------------------------------------------------

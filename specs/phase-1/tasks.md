@@ -111,7 +111,7 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
 
 - [ ] **T12 — Backstage deployment** (§8, §11)
   - App `backstage` (wave 2): ExternalSecrets (OAuth, App, Postgres, MCP token, Argo CD token), CNPG `Cluster` `portal-db` (1 instance, 1 Gi local-path), chart `2.12.0` with the pinned image and `ghcr-pull`, Ingress `portal.<domain>`, service account + read-only `ClusterRole` for the Kubernetes plugin, URLs of Argo CD, Grafana and OpenBao from the domain. `make urls` shows the portal.
-  - Verify: app `Synced`/`Healthy`, `/healthcheck` 200 through the ingress, sign-in redirect correct (§12). Criterion 11: marker row → delete the Backstage pod → row still there. New `make verify` checks.
+  - Verify: app `Synced`/`Healthy`, `/healthcheck` 200 through the ingress. Criterion 11: marker row → delete the Backstage pod → row still there. New `make verify` checks. The sign-in redirect check moves to T16: GitHub sign-in is configured in T14 (PR 5), and the image deployed here has no sign-in provider in production.
 
 - [ ] **T13 — Capacity** (§13)
   - Measure the VM at rest with the portal (`kubectl top nodes/pods`, `free -m` in the VM).
@@ -131,7 +131,7 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
 
 - [ ] **T16 — Deploy the portal features** (D10)
   - Bump `components.backstage.image.tag` to the `kruzer-portal` merge SHA of PR 5. Add the catalog and TechDocs checks to `make verify`.
-  - Verify: `make verify` green, including criteria 2, 3 and 11. Manual: sign in from the browser and open the TechDocs of both repos.
+  - Verify: `make verify` green, including criteria 2, 3 and 11, and the sign-in check moved from T12 (`/api/auth/github/start` redirects to GitHub with the expected `redirect_uri`). Manual: sign in from the browser and open the TechDocs of both repos.
 
 ## PR 7 — `kruzer-portal` · `phase-1/go-template`
 

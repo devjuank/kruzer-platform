@@ -1,0 +1,69 @@
+{{- with .Values.components.backstage }}
+{{- if .enabled }}
+# The portal (phase 1, T12): Backstage from the official chart, plus its own resources
+# (ExternalSecrets, the CloudNativePG Cluster, RBAC of the Kubernetes plugin).
+# After CloudNativePG (wave -1), both stores (wave 0) and ghcr-pull (wave 1).
+{{- $domain := include "apps.domain" $ }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backstage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: backstage
+        {{- include "apps.valueFiles" (dict "root" $ "dir" "backstage") | nindent 8 }}
+        valuesObject:
+          ingress:
+            host: portal.{{ $domain }}
+          backstage:
+            image:
+              registry: {{ required "registry is required" $.Values.registry }}
+              repository: {{ $.Values.github.owner }}/{{ .image.repository }}
+              tag: {{ .image.tag | quote }}
+            # Environment of this cluster; secrets come from backstage-secrets (ESO).
+            extraEnvVars:
+              - name: PORTAL_BASE_URL
+                value: http://portal.{{ $domain }}
+              - name: KRUZER_GITHUB_ORG
+                value: {{ $.Values.github.owner | quote }}
+              - name: GITHUB_APP_ID
+                value: {{ $.Values.github.app.id | quote }}
+              - name: GITHUB_APP_INSTALLATION_ID
+                value: {{ $.Values.github.app.installationId | quote }}
+              - name: AUTH_GITHUB_CLIENT_ID
+                value: {{ $.Values.github.oauthClientId | quote }}
+              - name: ARGOCD_URL
+                value: http://argocd.{{ $domain }}
+              - name: GRAFANA_URL
+                value: http://grafana.{{ $domain }}
+              - name: OPENBAO_URL
+                value: http://bao.{{ $domain }}/ui/
+              - name: POSTGRES_HOST
+                value: portal-db-rw
+              - name: POSTGRES_PORT
+                value: "5432"
+              - name: POSTGRES_USER
+                valueFrom:
+                  secretKeyRef: { name: portal-db-credentials, key: username }
+              - name: POSTGRES_PASSWORD
+                valueFrom:
+                  secretKeyRef: { name: portal-db-credentials, key: password }
+    - repoURL: {{ include "apps.repoURL" $ }}
+      targetRevision: {{ $.Values.repo.revision }}
+      path: platform/backstage/resources
+      helm:
+        releaseName: backstage-resources
+        valuesObject:
+          postgresImage: {{ required "components.backstage.postgresImage is required" .postgresImage }}
+    {{- include "apps.valuesSource" $ | nindent 4 }}
+  {{- include "apps.common" (dict "namespace" "backstage" "nsLabels" (dict "kruzer.io/registry-pull" "true")) | nindent 2 }}
+{{- end }}
+{{- end }}

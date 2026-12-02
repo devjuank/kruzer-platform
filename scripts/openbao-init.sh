@@ -121,9 +121,14 @@ seed() {   # seed <path> <key> <value-generator>; extra fixed fields via SEED_EX
 }
 random_password() { openssl rand -base64 24 | tr -d '\n'; }
 demo_message()    { printf 'hello-from-openbao-%s' "$(openssl rand -hex 4)"; }
+random_token()    { openssl rand -hex 32 | tr -d '\n'; }
 
 SEED_EXTRA="admin-user=admin" seed platform/monitoring/grafana-admin admin-password random_password
 seed platform/demo/example message demo_message
+# The portal (phase 1): its Postgres credentials (CloudNativePG creates the role with
+# them) and the static token MCP clients use (plan D8).
+SEED_EXTRA="username=backstage" seed platform/backstage/postgres password random_password
+seed platform/backstage/mcp-token token random_token
 
 # --- Provided values (plan §7): re-seed from ~/.kruzer/secrets/ when missing -------------
 # OpenBao is recreated with the VM; the local copies made by `make secret-load` survive.

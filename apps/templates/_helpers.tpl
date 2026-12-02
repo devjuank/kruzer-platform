@@ -30,7 +30,8 @@ git@github.com:{{ required "github.owner is required" .Values.github.owner }}/{{
   ref: values
 {{- end -}}
 
-{{/* Same cluster, same sync policy for every component. */}}
+{{/* Same cluster, same sync policy for every component.
+Usage: include "apps.common" (dict "namespace" "x" ["nsLabels" (dict "k" "v")]) */}}
 {{- define "apps.common" -}}
 destination:
   server: https://kubernetes.default.svc
@@ -43,6 +44,12 @@ syncPolicy:
     - CreateNamespace=true
     - ServerSideApply=true
     - RespectIgnoreDifferences=true   # fields in ignoreDifferences are not overwritten on sync
+  {{- with .nsLabels }}
+  # Labels of the namespace Argo CD creates (for example, kruzer.io/registry-pull).
+  managedNamespaceMetadata:
+    labels:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
   retry:
     limit: 10
     backoff:

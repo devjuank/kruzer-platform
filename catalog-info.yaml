@@ -1,0 +1,13 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: kruzer-platform
+  description: Declarative definition of the Kruzer platform. Creates the cluster, installs Argo CD, and Argo CD deploys everything else from this repo.
+  annotations:
+    github.com/project-slug: kruzer-platform/kruzer-platform
+    backstage.io/techdocs-ref: dir:.
+spec:
+  type: infrastructure
+  lifecycle: experimental
+  owner: group:platform
+  system: kruzer
