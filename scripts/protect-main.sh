@@ -7,8 +7,9 @@
 #   - squash merge only, and the branch is deleted on merge.
 # Rulesets are free on public repos (the org is on the Free plan).
 # Usage: protect-main.sh <owner/repo> ["<check name>" ...]
-#   Without check names, it requires every job of the latest successful "ci" run on the
-#   default branch (so the list follows the repo's CI).
+#   Without check names, it requires every job of the latest successful "ci" run of a
+#   pull request (so the list follows the repo's CI, and jobs that only run on main, such
+#   as publishing an image, are not required to merge).
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/lib.sh"
 require_tools gh jq
@@ -18,11 +19,10 @@ SLUG=$1; shift
 RULESET_NAME=main
 
 if [ $# -eq 0 ]; then
-  branch="$(gh api "repos/$SLUG" --jq .default_branch)"
-  run="$(gh run list --repo "$SLUG" --branch "$branch" --workflow ci --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-  [ -n "$run" ] || die "no successful 'ci' run on $SLUG $branch: pass the check names explicitly"
+  run="$(gh run list --repo "$SLUG" --workflow ci --event pull_request --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+  [ -n "$run" ] || die "no successful 'ci' run of a pull request on $SLUG: pass the check names explicitly"
   while IFS= read -r job; do set -- "$@" "$job"; done \
-    < <(gh run view "$run" --repo "$SLUG" --json jobs --jq '.jobs[].name')
+    < <(gh run view "$run" --repo "$SLUG" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name')
   [ $# -gt 0 ] || die "the latest 'ci' run on $SLUG has no jobs"
 fi
 
