@@ -98,11 +98,16 @@ for policy in "$REPO_ROOT"/platform/openbao/policies/*.hcl; do
 done
 
 # ESO authenticates with its own service account (external-secrets/external-secrets).
-bao_root 'bao write auth/kubernetes/role/external-secrets \
-  bound_service_account_names=external-secrets \
-  bound_service_account_namespaces=external-secrets \
-  policies=external-secrets \
-  token_ttl=15m token_max_ttl=1h' </dev/null >/dev/null
+# One role per ClusterSecretStore (plan D7), each with only its own policy:
+#   external-secrets          → store platform-secrets → platform/*
+#   external-secrets-services → store service-secrets  → services/*
+for role in external-secrets external-secrets-services; do
+  bao_root "bao write auth/kubernetes/role/$role \
+    bound_service_account_names=external-secrets \
+    bound_service_account_namespaces=external-secrets \
+    policies=$role \
+    token_ttl=15m token_max_ttl=1h" </dev/null >/dev/null
+done
 
 # --- Seed (only missing paths; values never printed) ----------------------------------------
 seed() {   # seed <path> <key> <value-generator>; extra fixed fields via SEED_EXTRA

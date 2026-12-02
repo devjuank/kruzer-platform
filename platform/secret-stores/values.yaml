@@ -2,17 +2,27 @@
 # backend ← clusters/<env>/values.yaml (components.secretStores.backend)
 # settings ← clusters/<env>/overrides/secret-stores.yaml
 
-# The only name ExternalSecrets ever reference. Changing backend never changes it.
-storeName: platform-secrets
+# The only store names ExternalSecrets ever reference. Changing backend never changes them.
+#   platform-secrets → platform/<namespace>/<name>, for namespaces WITHOUT the service label
+#   service-secrets  → services/<service>/<name>,  for namespaces WITH the service label
+stores:
+  platform-secrets:
+    scope: platform
+  service-secrets:
+    scope: services
 
-# openbao | aws-secrets-manager (only openbao is implemented in phase 0).
+# Set on every service namespace by the services ApplicationSet (plan §6).
+serviceLabel: kruzer.io/service
+
+# openbao | aws-secrets-manager (only openbao is implemented so far).
 backend: ""
 
 openbao:
   server: ""
   kvMount: secret          # KV v2 mount
   authMountPath: kubernetes
-  role: ""
+  # One role per store: each role carries only the policy of its paths.
+  roles: {}
   serviceAccount:
     name: external-secrets
     namespace: external-secrets

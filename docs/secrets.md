@@ -6,20 +6,27 @@ Values **never** go through Git or a chat. Services only read normal Kubernetes 
 
 ```
 backend                     ClusterSecretStore        ExternalSecret            Secret
-(OpenBao locally,     →     platform-secrets    →     (in Git, per service) →   (Kubernetes)
- AWS Secrets Manager                                   references only
+(OpenBao locally,     →     platform-secrets    →     (in Git, references   →   (Kubernetes)
+ AWS Secrets Manager        service-secrets            only)
  on EKS)
 ```
 
-- There is a single `ClusterSecretStore`, called **`platform-secrets`**. No `ExternalSecret` names the backend: migrating to AWS Secrets Manager changes the store and touches no service.
-- External Secrets logs into OpenBao with its own service account (Kubernetes auth), without static credentials, and can only read `platform/*` (policy in [`platform/openbao/policies/`](../platform/openbao/policies/)).
+- There are two `ClusterSecretStore`s on the same backend. No `ExternalSecret` names the backend: migrating to AWS Secrets Manager changes the stores and touches no service.
+
+  | Store | Usable from | Reads |
+  |---|---|---|
+  | **`platform-secrets`** | namespaces **without** the `kruzer.io/service` label (the platform) | `platform/*` |
+  | **`service-secrets`** | namespaces **with** the `kruzer.io/service` label (the services) | `services/*` |
+
+- **A service can never read a platform secret.** The store's namespace condition stops it in the cluster, and in the backend each store logs in with its own role, whose policy only covers its own paths (policies in [`platform/openbao/policies/`](../platform/openbao/policies/)). `make verify` checks both directions with a throwaway service namespace.
+- External Secrets logs into OpenBao with its own service account (Kubernetes auth), without static credentials.
 
 ## Path convention
 
 | For | Path in the backend |
 |---|---|
-| Platform components | `platform/<namespace>/<name>` |
-| Services (next phases) | `services/<service>/<name>` |
+| Platform components | `platform/<namespace>/<name>` (through `platform-secrets`) |
+| Services | `services/<service>/<name>` (through `service-secrets`) |
 
 The same paths are used in OpenBao and in AWS Secrets Manager.
 

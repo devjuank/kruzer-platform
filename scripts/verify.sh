@@ -212,14 +212,48 @@ fi
 # --- ClusterSecretStore (T13) -----------------------------------------------------
 if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
   backend="$(values_cfg '.components.secretStores.backend')"
-  store_ready()   { kubectl get clustersecretstore platform-secrets -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
-  store_backend() { [ "$(kubectl get clustersecretstore platform-secrets -o jsonpath='{.metadata.labels.kruzer\.io/secrets-backend}')" = "$backend" ]; }
-  only_store()    { [ "$(kubectl get clustersecretstores -o name | wc -l | tr -d ' ')" = 1 ]; }
+  store_ready()   { kubectl get clustersecretstore "$1" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"'; }
+  platform_ready() { store_ready platform-secrets; }
+  services_ready() { store_ready service-secrets; }
+  store_backend() { [ "$(kubectl get clustersecretstores -o json | jq -r --arg b "$backend" '[.items[] | select(.metadata.labels["kruzer.io/secrets-backend"] == $b)] | length')" = 2 ]; }
+  only_stores()   { [ "$(kubectl get clustersecretstores -o jsonpath='{.items[*].metadata.name}' | tr ' ' '\n' | sort | tr '\n' ' ')" = "platform-secrets service-secrets " ]; }
 
-  echo "ClusterSecretStore"
-  check "platform-secrets Ready (ESO authenticates to $backend)" store_ready 12
-  check "platform-secrets uses the env backend ($backend)" store_backend
-  check "it is the only ClusterSecretStore (ExternalSecrets never name a backend)" only_store
+  # Isolation (D7): a throwaway namespace labelled as a service may use service-secrets
+  # but not platform-secrets. Created and deleted by this check; never holds a value.
+  ISO_NS=kruzer-verify-isolation
+  iso_setup() {
+    kubectl create namespace "$ISO_NS" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/service=verify -o yaml | kubectl apply -f - >/dev/null
+    for store in platform-secrets service-secrets; do
+      kubectl apply -f - >/dev/null <<EOF
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: via-$store, namespace: $ISO_NS }
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: $store }
+  target: { name: via-$store }
+  data:
+    - secretKey: value
+      remoteRef: { key: $( [ "$store" = platform-secrets ] && echo platform/demo/example || echo services/verify/example ), property: message }
+EOF
+    done
+  }
+  es_reason() { kubectl -n "$ISO_NS" get externalsecret "via-$1" -o json | jq -r '.status.conditions[]? | select(.type == "Ready") | "\(.status) \(.reason) \(.message)"'; }
+  iso_platform_denied() { es_reason platform-secrets | grep -iE 'not allowed|namespace' >/dev/null; }
+  # service-secrets is allowed in that namespace: it reaches OpenBao (the path does not
+  # exist, so it fails on "not found", not on the namespace condition).
+  iso_services_allowed() { local r; r="$(es_reason service-secrets)"; [ -n "$r" ] && ! grep -iE 'not allowed' <<<"$r" >/dev/null; }
+
+  echo "ClusterSecretStores (platform-secrets, service-secrets)"
+  check "platform-secrets Ready (ESO authenticates to $backend)" platform_ready 12
+  check "service-secrets Ready (ESO authenticates to $backend)" services_ready 12
+  check "both use the env backend ($backend)" store_backend
+  check "they are the only ClusterSecretStores (ExternalSecrets never name a backend)" only_stores
+  iso_setup
+  check "a service namespace cannot use platform-secrets" iso_platform_denied 12
+  check "a service namespace can use service-secrets" iso_services_allowed 12
+  kubectl delete namespace "$ISO_NS" --wait=false >/dev/null 2>&1 || true
 fi
 
 # --- External Secrets end to end (T14, acceptance criterion 7) ----------------------
