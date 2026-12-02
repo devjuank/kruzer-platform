@@ -4,8 +4,17 @@
 # (~/.kruzer/<env>/cluster.yaml) and the bootstrap injects them (plan §1, D2).
 env: local
 
+# GitHub organization that owns every Kruzer repo. The ONLY place the owner is written:
+# repo URLs and image names are derived from it (lint enforces it).
+github:
+  owner: kruzer-platform
+
+# Container registry host. Images are <registry>/<github.owner>/<name> (GHCR namespaces by owner).
+registry: ghcr.io
+
+# This repo, which Argo CD follows: git@github.com:<github.owner>/<repo.name>.git
 repo:
-  url: git@github.com:kruzer-platform/kruzer-platform.git   # the only place the repo owner appears
+  name: kruzer-platform
   revision: main
 
 components:

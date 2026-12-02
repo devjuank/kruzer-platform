@@ -26,8 +26,7 @@ export KUBECONFIG="$KUBECONFIG_FILE"
 PROVIDER="$(cluster_cfg '.provider')"
 DOMAIN="$(cluster_cfg '.domain')"
 INGRESS_IP="$(cluster_cfg '.ingressIP // ""')"
-REPO_URL="$(values_cfg '.repo.url')"
-REPO_SLUG="$(sed -E 's#^git@github\.com:##; s#\.git$##' <<<"$REPO_URL")"
+REPO_SLUG="$(platform_repo_slug)"
 REVISION="$(values_cfg '.repo.revision')"
 
 failed=0

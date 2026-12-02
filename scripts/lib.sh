@@ -29,6 +29,14 @@ require_env() {
 infra_cfg()  { require_env; yq -e "$1" "$INFRA_CONFIG"; }
 values_cfg() { require_env; yq -e "$1" "$PLATFORM_VALUES"; }
 
+# URL and slug of this repo, derived from github.owner + repo.name (the owner is written
+# only in clusters/<env>/values.yaml). Optional argument: another values file.
+platform_repo_url() {
+  require_env
+  yq -e '"git@github.com:" + .github.owner + "/" + .repo.name + ".git"' "${1:-$PLATFORM_VALUES}"
+}
+platform_repo_slug() { require_env; yq -e '.github.owner + "/" + .repo.name' "${1:-$PLATFORM_VALUES}"; }
+
 # Read a key from the infra contract written by the infra layer.
 cluster_cfg() {
   [ -f "$CLUSTER_FILE" ] || die "no cluster contract at $CLUSTER_FILE: run 'make infra-up ENV=$ENV' first"

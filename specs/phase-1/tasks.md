@@ -41,8 +41,8 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
     5. Claude Code `headersHelper` for HTTP MCP servers (D8).
   - Verify: each item has a result (✔/✘) with evidence in §15. Any ✘ → stop and ask before going on. Delete the test repos and the test package.
 
-- [ ] **T2 — Owner and registry in one place** (§5)
-  - `github.owner: kruzer-platform`, `registry: ghcr.io/kruzer-platform` and `repo.name` in `clusters/local/values.yaml`. `bootstrap.sh` derives `repo.url`. Lint: the owner literal only appears in `values.yaml`.
+- [x] **T2 — Owner and registry in one place** (§5)
+  - `github.owner: kruzer-platform`, `registry: ghcr.io` and `repo.name` in `clusters/local/values.yaml` (`plan.md` §15: the registry holds only the host). `bootstrap.sh` derives `repo.url`. Lint: the owner literal only appears in `values.yaml`.
   - Verify: `make lint` green, and it fails with the owner placed in a test file. `make up` twice → no changes (root app spec identical). `make verify` green.
 
 - [ ] **T2b — Environment labels on metrics** (spec "Environments" 1, §5.1, D11, criterion 16)

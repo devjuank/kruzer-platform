@@ -133,8 +133,8 @@ env: local                     # already exists (phase 0)
 cluster:
   name: kruzer-local           # new: the `cluster` label (EKS: kruzer-prod, kruzer-staging)
 github:
-  owner: kruzer-platform       # the organization (D1); T0b already points repo.url to it
-registry: ghcr.io/kruzer-platform
+  owner: kruzer-platform       # the organization (D1); written only here
+registry: ghcr.io              # images: <registry>/<github.owner>/<name>
 repo:
   name: kruzer-platform        # url derived: git@github.com:<owner>/<name>.git
   revision: main
@@ -147,7 +147,7 @@ components:
   services:      { enabled: true, topic: kruzer-service }
 ```
 
-- `bootstrap.sh` derives `repo.url` from `github.owner` + `repo.name`. A lint check fails if the owner literal appears elsewhere in `kruzer-platform`.
+- `repo.url` no longer exists: the URL is derived from `github.owner` + `repo.name` in one place per language (`apps.repoURL` in `apps/templates/_helpers.tpl`, `platform_repo_url` in `scripts/lib.sh`). A lint check fails if code or config (`apps/`, `bootstrap/`, `platform/`, `scripts/`, `infra/`, `clusters/`, `Makefile`, `.github/`) writes the owner in a `github.com` or `ghcr.io` reference. Docs and specs may mention it: the org and this repo share the name `kruzer-platform`, so a plain grep of the name would be meaningless.
 - In `kruzer-portal` the owner arrives as an env var (`KRUZER_GITHUB_OWNER`), set by the Argo CD app from the same values. The template receives it from config, not from a hardcoded string.
 - The domain keeps coming from the infra contract. Backstage gets `portal.<domain>` and the Argo CD / Grafana / OpenBao base URLs from the Application's values.
 
@@ -398,3 +398,5 @@ Filled in as the tasks run (same format as phase 0 §14).
 **Check 2 in a signed-in browser (Juank)**: ✘. Both the portal URL and the control URL show "The redirect_uri is not associated with this application". GitHub does not treat `portal.<IP>.nip.io` as a subdomain of `nip.io` (most likely because `nip.io` is on the public suffix list). D3 falls back to its approved alternative.
 
 **Consequence of 3a and 3b**: "public images need no pull secret" is false for new packages, and the App cannot replace the `read:packages` PAT. Juank chose option A: `ghcr-pull` in every namespace (D6 updated).
+
+**T2 — deviation**: `registry` holds only the host (`ghcr.io`), not `ghcr.io/<owner>` as the first draft of §5 showed. GHCR always namespaces images by owner, so writing the owner there would repeat it; image names are `<registry>/<github.owner>/<name>`.
