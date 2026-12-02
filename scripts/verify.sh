@@ -219,9 +219,24 @@ if [ "$(values_cfg '.components.secretStores.enabled')" = true ]; then
   only_stores()   { [ "$(kubectl get clustersecretstores -o jsonpath='{.items[*].metadata.name}' | tr ' ' '\n' | sort | tr '\n' ' ')" = "platform-secrets service-secrets " ]; }
 
   # Isolation (D7): a throwaway namespace labelled as a service may use service-secrets
-  # but not platform-secrets. Created and deleted by this check; never holds a value.
+  # but not platform-secrets. Both directions are tested for real:
+  #   - allowed: a throwaway value at services/verify/example must reach a Secret there;
+  #   - denied: no Secret from platform-secrets, and ESO logs that the store's namespace
+  #     condition rejected it (the ExternalSecret status only says "could not get secret
+  #     data from provider", so the status alone cannot tell this apart from other errors).
+  # The namespace and the throwaway value are deleted afterwards.
   ISO_NS=kruzer-verify-isolation
+  ISO_PATH=services/verify/example
+  iso_value_put() {
+    [ "$(values_cfg '.components.openbao.enabled')" = true ] || return 0
+    printf 'verify-%s' "$(openssl rand -hex 4)" | bao_root "bao kv put -mount=secret $ISO_PATH message=- >/dev/null"
+  }
+  iso_value_delete() {
+    [ "$(values_cfg '.components.openbao.enabled')" = true ] || return 0
+    bao_root "bao kv metadata delete -mount=secret $ISO_PATH" </dev/null >/dev/null 2>&1 || true
+  }
   iso_setup() {
+    iso_value_put
     kubectl create namespace "$ISO_NS" --dry-run=client -o yaml \
       | kubectl label --local -f - kruzer.io/service=verify -o yaml | kubectl apply -f - >/dev/null
     for store in platform-secrets service-secrets; do
@@ -235,15 +250,18 @@ spec:
   target: { name: via-$store }
   data:
     - secretKey: value
-      remoteRef: { key: $( [ "$store" = platform-secrets ] && echo platform/demo/example || echo services/verify/example ), property: message }
+      remoteRef: { key: $( [ "$store" = platform-secrets ] && echo platform/demo/example || echo "$ISO_PATH" ), property: message }
 EOF
     done
   }
-  es_reason() { kubectl -n "$ISO_NS" get externalsecret "via-$1" -o json | jq -r '.status.conditions[]? | select(.type == "Ready") | "\(.status) \(.reason) \(.message)"'; }
-  iso_platform_denied() { es_reason platform-secrets | grep -iE 'not allowed|namespace' >/dev/null; }
-  # service-secrets is allowed in that namespace: it reaches OpenBao (the path does not
-  # exist, so it fails on "not found", not on the namespace condition).
-  iso_services_allowed() { local r; r="$(es_reason service-secrets)"; [ -n "$r" ] && ! grep -iE 'not allowed' <<<"$r" >/dev/null; }
+  es_not_ready() { kubectl -n "$ISO_NS" get externalsecret "via-$1" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "False"'; }
+  iso_platform_denied() {
+    es_not_ready platform-secrets || return 1
+    ! kubectl -n "$ISO_NS" get secret via-platform-secrets >/dev/null 2>&1 || return 1
+    kubectl -n external-secrets logs deploy/external-secrets --since=5m \
+      | grep 'platform-secrets' | grep 'not allowed from namespace' | grep "$ISO_NS" >/dev/null
+  }
+  iso_services_allowed() { [ -n "$(kubectl -n "$ISO_NS" get secret via-service-secrets -o jsonpath='{.data.value}')" ]; }
 
   echo "ClusterSecretStores (platform-secrets, service-secrets)"
   check "platform-secrets Ready (ESO authenticates to $backend)" platform_ready 12
@@ -251,9 +269,10 @@ EOF
   check "both use the env backend ($backend)" store_backend
   check "they are the only ClusterSecretStores (ExternalSecrets never name a backend)" only_stores
   iso_setup
-  check "a service namespace cannot use platform-secrets" iso_platform_denied 12
-  check "a service namespace can use service-secrets" iso_services_allowed 12
+  check "a service namespace can use service-secrets (a value at $ISO_PATH reaches a Secret)" iso_services_allowed 24
+  check "a service namespace cannot use platform-secrets (no Secret; ESO: denied by the store's condition)" iso_platform_denied 12
   kubectl delete namespace "$ISO_NS" --wait=false >/dev/null 2>&1 || true
+  iso_value_delete
 fi
 
 # --- Image pull secret ghcr-pull (phase 1, T7; plan D6, D7) ---------------------------
