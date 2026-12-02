@@ -12,7 +12,7 @@ TOOLS       := multipass kubectl helm yq jq gh gitleaks kubeconform shellcheck o
 export ENV KRUZER_HOME
 
 .DEFAULT_GOAL := help
-.PHONY: help up down verify check-tools hooks config lint scan infra-up infra-down platform-up unseal urls argocd-password grafana-password openbao-token dns-check status
+.PHONY: help up down verify check-tools hooks config lint scan protect-main secret-load infra-up infra-down platform-up unseal urls argocd-password grafana-password openbao-token dns-check status
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -38,9 +38,9 @@ check-tools: ## Check that the required local tools are installed
 	if [ -n "$$missing" ]; then echo "Missing tools:$$missing (see README → Requirements)"; exit 1; fi; \
 	echo "All tools present: $(TOOLS)"
 
-hooks: ## Enable the gitleaks pre-commit hook
+hooks: ## Enable the git hooks (gitleaks on commit, no direct push to main)
 	@git config core.hooksPath .githooks
-	@echo "pre-commit hook enabled (.githooks/pre-commit)"
+	@echo "hooks enabled: .githooks/pre-commit (gitleaks), .githooks/pre-push (no push to main)"
 
 config: ## Show the resolved (non-sensitive) config of ENV
 	@test -d $(CLUSTER_DIR) || { echo "environment '$(ENV)' not found ($(CLUSTER_DIR))"; exit 1; }
@@ -50,6 +50,12 @@ config: ## Show the resolved (non-sensitive) config of ENV
 
 lint: ## Static checks: YAML, shellcheck, pinned versions, manifests, portability
 	@./scripts/lint.sh
+
+secret-load: ## Load a provided value into OpenBao: NAME=<name> [FILE=<path>] (never printed)
+	@./scripts/secret-load.sh "$(NAME)" "$(FILE)"
+
+protect-main: ## Protect main of REPO (default: this repo) with a ruleset: PR + CI required, squash only
+	@./scripts/protect-main.sh "$$(yq -e '.github.owner' $(CLUSTER_DIR)/values.yaml)/$${REPO:-$$(yq -e '.repo.name' $(CLUSTER_DIR)/values.yaml)}"
 
 scan: ## Scan the whole Git history and the working tree for secrets (gitleaks)
 	@gitleaks git --redact --no-banner --config .gitleaks.toml --exit-code 1 .
@@ -85,6 +91,8 @@ urls: ## Print the URLs of the platform UIs of ENV
 	echo "  Prometheus:   http://prometheus.$$d/"; \
 	echo "  Alertmanager: http://alertmanager.$$d/"; \
 	echo "  OpenBao:      http://bao.$$d/ui/        root token: make openbao-token"; \
+	echo ""; \
+	echo "  GitHub sign-in callback (OAuth App): http://portal.$$d/api/auth/github/handler/frame"; \
 	echo ""
 
 # Credentials go to the clipboard, never to the terminal (CLAUDE.md, security rule 4).

@@ -45,7 +45,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - `github.owner: kruzer-platform`, `registry: ghcr.io` and `repo.name` in `clusters/local/values.yaml` (`plan.md` §15: the registry holds only the host). `bootstrap.sh` derives `repo.url`. Lint: the owner literal only appears in `values.yaml`.
   - Verify: `make lint` green, and it fails with the owner placed in a test file. `make up` twice → no changes (root app spec identical). `make verify` green.
 
-- [ ] **T2b — Environment labels on metrics** (spec "Environments" 1, §5.1, D11, criterion 16)
+- [x] **T2b — Environment labels on metrics** (spec "Environments" 1, §5.1, D11, criterion 16)
   - `cluster.name: kruzer-local` in `clusters/local/values.yaml` (`env` already exists). `apps/templates/monitoring.yaml` injects both into the chart: `prometheusSpec.externalLabels` and a default scrape class with `replace` relabelings for `env` and `cluster`. Nothing hardcoded in `platform/monitoring/`. Lint: every `clusters/<env>/values.yaml` defines `env` and `cluster.name`.
   - Verify: new `make verify` check: `count(up) == count(up{env="local",cluster="kruzer-local"})`, and `/api/v1/status/config` shows the same `external_labels`. Changing `cluster.name` in a test render changes the rendered labels (lint render). Existing dashboards keep working. `make lint` green.
 
@@ -65,7 +65,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
 Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only applies `main`.
 
-- [ ] **T3 — Protect `main`** (§10, D1)
+- [x] **T3 — Protect `main`** (§10, D1)
   - `scripts/protect-main.sh`, `make protect-main REPO=<name>`, `.githooks/pre-push` refusing `main`. Apply to `kruzer-platform` (public: rulesets are free). Repo settings: squash merge only, delete branch on merge.
   - Verify: `git push origin HEAD:main` from a test commit → rejected by GitHub (and by the hook). Running the script twice → one ruleset, unchanged. The required check names match the CI jobs.
 
