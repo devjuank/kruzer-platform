@@ -362,7 +362,20 @@ Argo CD ships a health check for the CNPG `Cluster`, so wave 2 really waits for 
 
 ## 13. Capacity
 
-Estimated: Backstage ~600–900 Mi, CNPG operator ~100 Mi, Postgres ~150–250 Mi, each Go service ~20 Mi. That is roughly +1–1.3 GB on top of ~5.5 GB, inside the 10 GB VM. T13 measures it (`kubectl top`, steady state) and records it in this section and in `docs/architecture.md`.
+Estimated: Backstage ~600–900 Mi, CNPG operator ~100 Mi, Postgres ~150–250 Mi, each Go service ~20 Mi. That is roughly +1–1.3 GB on top of ~5.5 GB, inside the 10 GB VM.
+
+**Measured in T13** (2026-12-02, at rest, portal deployed without the GitHub features yet):
+
+| What | Memory |
+|---|---|
+| VM in use (`free -m`) | 4.9 GB of 9.9 GB (5.0 GB available) |
+| Backstage | 196 Mi |
+| Postgres of the portal (CloudNativePG) | 217 Mi |
+| CloudNativePG operator | 30 Mi |
+| **Phase 1 so far** | **≈ 440 Mi** |
+| Largest namespaces: `kube-system` (RKE2, Cilium), `monitoring`, `argocd` | 1.9 GB, 1.1 GB, 0.5 GB |
+
+Well under the estimate. Backstage will grow with the catalog, TechDocs and the MCP (T16, T23); T24 measures again. The pressure seen on the Mac (14 of 16 GB) came from outside the VM: Docker Desktop's own VM (up to 7.7 GB), used for local image builds, was running at the same time. CI builds the images, so Docker Desktop only needs to run for a local build.
 
 ---
 
@@ -400,5 +413,7 @@ Filled in as the tasks run (same format as phase 0 §14).
 **Consequence of 3a and 3b**: "public images need no pull secret" is false for new packages, and the App cannot replace the `read:packages` PAT. Juank chose option A: `ghcr-pull` in every namespace (D6 updated).
 
 **T7 — D6 meets D7**: `ghcr-pull` must reach service namespaces too, but service namespaces cannot read `platform/*` (D7). The `read:packages` token is therefore written to two paths, `platform/registry/ghcr-pull` (through `platform-secrets`, for platform namespaces such as `backstage`) and `services/shared/ghcr-pull` (through `service-secrets`, for service namespaces), and two `ClusterExternalSecret`s select the namespaces with `kruzer.io/registry-pull=true`, split by the `kruzer.io/service` label. Services gain no access they did not have: the token is their pull credential anyway. `services/shared/` is the place for values every service may read. `make verify` checks the credential against GHCR from both kinds of namespace instead of pulling a private test image (the T1 test images were deleted); the first real private pull is the portal image in T12.
+
+**T12 — two findings in the cluster**: (1) the first portal image did not start: the Backstage chart sets `APP_CONFIG_backend_listen_port`, which makes `backend.listen` an object, and the image had `listen: ':7007'`. Fixed in kruzer-portal PR #2 (`listen: { port: 7007 }`), deployed by kruzer-platform PR #11. The local smoke test now starts the image with that variable. (2) The check "the Argo CD token cannot sync" sent a sync request without a body: Argo CD answers 415 before checking permissions, so the check could not pass. It now sends a well-formed dry-run request and requires 403.
 
 **T2 — deviation**: `registry` holds only the host (`ghcr.io`), not `ghcr.io/<owner>` as the first draft of §5 showed. GHCR always namespaces images by owner, so writing the owner there would repeat it; image names are `<registry>/<github.owner>/<name>`.

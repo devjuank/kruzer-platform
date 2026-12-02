@@ -115,7 +115,8 @@ Approved with the phase 1 plan on 2026-12-01. Detail in `kruzer-platform/specs/p
 - **ESO**: after OpenBao is sealed it retries with a backoff of up to ~16 min; after the unseal, the resync has to be forced.
 - **Argo CD** polls Git every 2-3 min: checks have to wait for the root app to be on the latest commit.
 - The VM IP changes when it is recreated; everything adjusts on its own with nip.io and the contract.
-- **Capacity**: the Mac has 16 GB, the VM 10 GB and phase 0 uses ~5.5 GB. Backstage + Postgres (phase 1) fit; LiteLLM and the agent pods (phase 2) barely fit; Temporal, Langfuse (with ClickHouse), Loki and Tempo (phase 3) **do not fit**. Pending decision **before phase 2**: a lightweight profile, or a development environment in the cloud.
+- **Capacity (phase 1, measured in T13)**: with the portal (Backstage, its Postgres and the CloudNativePG operator) the VM uses 4.9 GB of 10 GB; phase 1 adds ≈ 440 Mi so far. Docker Desktop, used for local image builds, has its own VM (up to 7.7 GB): keep it closed when not building.
+- **Capacity (phase 0)**: the Mac has 16 GB, the VM 10 GB and phase 0 uses ~5.5 GB. Backstage + Postgres (phase 1) fit; LiteLLM and the agent pods (phase 2) barely fit; Temporal, Langfuse (with ClickHouse), Loki and Tempo (phase 3) **do not fit**. Pending decision **before phase 2**: a lightweight profile, or a development environment in the cloud.
 - **OpenBao root token**: today it stays in `~/.kruzer/`. Good practice: revoke it after the bootstrap and regenerate it only when needed. Review in phase 4.
 - Still out of scope: TLS, metrics persistence and backups.
 
