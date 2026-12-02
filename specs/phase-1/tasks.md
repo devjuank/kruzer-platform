@@ -90,12 +90,12 @@ Split from PR 1 so the labels (T2b) reach the cluster sooner; Argo CD only appli
 
 ## PR 3 — `kruzer-portal` · `phase-1/scaffold` (new repo)
 
-- [ ] **T8 — Create `kruzer-portal`**
+- [x] **T8 — Create `kruzer-portal`**
   - **Public** repo `kruzer-platform/kruzer-portal`, hygiene first commit (`.gitignore`, `.gitleaks.toml`, `.githooks/{pre-commit,pre-push}`, `CLAUDE.md` adapted from `kruzer-platform`'s, `docs/architecture.md` pointer). Backstage `1.57.4` via `npx @backstage/create-app@0.9.4`, new backend system, Node 24 pinned. Remove the example plugins that are out of scope. `catalog-info.yaml`, `mkdocs.yml`, `docs/index.md`, `catalog/org.yaml`.
   - CI: gitleaks (full history), `yarn tsc`, `yarn lint:all`, `yarn test:all`. `make protect-main REPO=kruzer-portal`.
   - Verify: the four commands pass locally, `yarn start` serves the app on localhost, CI green, a direct push to `main` is rejected.
 
-- [ ] **T9 — Image and publishing**
+- [x] **T9 — Image and publishing**
   - Multi-stage `Dockerfile` (non-root, no secrets, mkdocs-techdocs-core pinned for TechDocs `runIn: local`), `app-config.production.yaml` (every secret is an env var reference). CI job: buildx `linux/arm64` + `linux/amd64` → `ghcr.io/<owner>/kruzer-portal:<sha>` on `main` only. PRs build without pushing.
   - Verify: the image is in GHCR with both platforms (`docker buildx imagetools inspect`) and the cluster can pull it with `ghcr-pull`. It runs as non-root. `docker history` and the image's env hold no secret values. CI green.
 
