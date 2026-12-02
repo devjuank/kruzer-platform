@@ -85,7 +85,7 @@ Values that cannot be generated (they come from GitHub) are loaded by hand, once
 |---|---|---|---|
 | `github-app-key` | `platform/backstage/github-app`, `platform/argocd/github-app` | `private-key` | Private key of the GitHub App |
 | `github-oauth-client-secret` | `platform/backstage/github-oauth` | `client-secret` | Client secret of the OAuth App (portal sign-in) |
-| `ghcr-pull-token` | `platform/registry/ghcr-pull` | `token` | Classic token with only `read:packages`, to pull images from GHCR |
+| `ghcr-pull-token` | `platform/registry/ghcr-pull`, `services/shared/ghcr-pull` | `token` | Classic token with only `read:packages`, to pull images from GHCR. Two paths, one per store: every namespace labelled `kruzer.io/registry-pull=true` gets it as the `ghcr-pull` Secret |
 
 A copy of each value stays in `~/.kruzer/secrets/<name>` (`600`, outside the repo). `make down` keeps that folder and `make up` re-seeds any missing path from it. To rotate a value, load it again with the same command. How to create them: [Getting started](getting-started.md#one-time-github-setup-from-phase-1).
 

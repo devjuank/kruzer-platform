@@ -1,0 +1,23 @@
+{{- with .Values.components.registryPull }}
+{{- if .enabled }}
+# Consumes both stores (wave 0), so it goes after them (plan D6, D7).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: registry-pull
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  sources:
+    - repoURL: {{ include "apps.repoURL" $ }}
+      targetRevision: {{ $.Values.repo.revision }}
+      path: platform/registry-pull
+      helm:
+        releaseName: registry-pull
+        valuesObject:
+          registry: {{ required "registry is required" $.Values.registry }}
+  {{- include "apps.common" (dict "namespace" "external-secrets") | nindent 2 }}
+{{- end }}
+{{- end }}

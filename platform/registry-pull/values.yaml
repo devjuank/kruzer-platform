@@ -1,0 +1,10 @@
+# Registry host, injected from clusters/<env>/values.yaml (registry) by the app.
+registry: ""
+
+# Namespaces that run images from the organization's registry carry this label.
+selectorLabel: kruzer.io/registry-pull
+# Service namespaces also carry this one (plan D7): they read through service-secrets.
+serviceLabel: kruzer.io/service
+
+# Name of the Secret created in each namespace (pods use imagePullSecrets: [ghcr-pull]).
+secretName: ghcr-pull

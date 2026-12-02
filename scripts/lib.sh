@@ -67,7 +67,7 @@ bao_path_exists() { bao_root "bao kv metadata get -mount=secret $1" </dev/null >
 SECRETS_DIR="$KRUZER_HOME/secrets"
 PROVIDED_SECRETS="github-app-key platform/backstage/github-app,platform/argocd/github-app private-key
 github-oauth-client-secret platform/backstage/github-oauth client-secret
-ghcr-pull-token platform/registry/ghcr-pull token"
+ghcr-pull-token platform/registry/ghcr-pull,services/shared/ghcr-pull token"
 
 provided_secret() { awk -v n="$1" '$1 == n' <<<"$PROVIDED_SECRETS" | grep .; }
 provided_secret_names() { awk '{print $1}' <<<"$PROVIDED_SECRETS" | tr '\n' ' '; }

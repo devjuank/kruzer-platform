@@ -72,3 +72,5 @@ components:
     version: 94.3.0
   secretsDemo:
     enabled: true
+  registryPull:
+    enabled: true

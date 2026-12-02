@@ -256,6 +256,48 @@ EOF
   kubectl delete namespace "$ISO_NS" --wait=false >/dev/null 2>&1 || true
 fi
 
+# --- Image pull secret ghcr-pull (phase 1, T7; plan D6, D7) ---------------------------
+# Two throwaway namespaces labelled registry-pull=true, one of them also a service: each
+# must get ghcr-pull through its own store, and GHCR must accept the credential inside.
+# The token goes from the Secret to curl through stdin (-K -): never printed.
+if [ "$(values_cfg '.components.registryPull.enabled')" = true ]; then
+  RP_PLATFORM=kruzer-verify-pull-platform
+  RP_SERVICE=kruzer-verify-pull-service
+  REGISTRY="$(values_cfg '.registry')"
+  rp_setup() {
+    kubectl create namespace "$RP_PLATFORM" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/registry-pull=true -o yaml | kubectl apply -f - >/dev/null
+    kubectl create namespace "$RP_SERVICE" --dry-run=client -o yaml \
+      | kubectl label --local -f - kruzer.io/registry-pull=true kruzer.io/service=verify -o yaml | kubectl apply -f - >/dev/null
+  }
+  ces_ready() {
+    for c in ghcr-pull-platform ghcr-pull-services; do
+      kubectl get clusterexternalsecret "$c" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' || return 1
+    done
+  }
+  pull_secret_type() { [ "$(kubectl -n "$1" get secret ghcr-pull -o jsonpath='{.type}')" = kubernetes.io/dockerconfigjson ]; }
+  pull_secret_works() {
+    local pw
+    pw="$(kubectl -n "$1" get secret ghcr-pull -o json | jq -r '.data[".dockerconfigjson"]' | base64 -d | jq -r --arg r "$REGISTRY" '.auths[$r].password')"
+    [ -n "$pw" ] || return 1
+    printf 'user = "kruzer:%s"\n' "$pw" \
+      | curl -sf --max-time 10 -K - "https://$REGISTRY/token?service=$REGISTRY&scope=repository:$REPO_SLUG:pull" | jq -e '.token | length > 0'
+  }
+  rp_platform_type() { pull_secret_type "$RP_PLATFORM"; }
+  rp_service_type()  { pull_secret_type "$RP_SERVICE"; }
+  rp_platform_ok()   { pull_secret_works "$RP_PLATFORM"; }
+  rp_service_ok()    { pull_secret_works "$RP_SERVICE"; }
+
+  echo "Image pull secret ghcr-pull"
+  check "ClusterExternalSecrets ghcr-pull-platform and ghcr-pull-services Ready" ces_ready 12
+  rp_setup
+  check "a platform namespace gets ghcr-pull (dockerconfigjson, through platform-secrets)" rp_platform_type 24
+  check "a service namespace gets ghcr-pull (dockerconfigjson, through service-secrets)" rp_service_type 24
+  check "$REGISTRY accepts the credential from the platform namespace" rp_platform_ok 6
+  check "$REGISTRY accepts the credential from the service namespace too" rp_service_ok 6
+  kubectl delete namespace "$RP_PLATFORM" "$RP_SERVICE" --wait=false >/dev/null 2>&1 || true
+fi
+
 # --- External Secrets end to end (T14, acceptance criterion 7) ----------------------
 # Writes a new random value to the demo path in the backend and checks that it reaches
 # the Kubernetes Secret. Values are compared by hash and never printed.
