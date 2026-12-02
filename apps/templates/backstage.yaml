@@ -38,10 +38,18 @@ spec:
                 value: {{ $.Values.github.app.id | quote }}
               - name: GITHUB_APP_INSTALLATION_ID
                 value: {{ $.Values.github.app.installationId | quote }}
+              - name: GITHUB_APP_CLIENT_ID
+                value: {{ $.Values.github.app.clientId | quote }}
+              - name: KRUZER_CLUSTER_NAME
+                value: {{ $.Values.cluster.name | quote }}
               - name: AUTH_GITHUB_CLIENT_ID
                 value: {{ $.Values.github.oauthClientId | quote }}
               - name: ARGOCD_URL
                 value: http://argocd.{{ $domain }}
+              # The portal's backend talks to Argo CD inside the cluster; ARGOCD_URL is
+              # what the browser opens.
+              - name: ARGOCD_API_URL
+                value: http://argocd-server.argocd.svc
               - name: GRAFANA_URL
                 value: http://grafana.{{ $domain }}
               - name: OPENBAO_URL

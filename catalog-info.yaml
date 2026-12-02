@@ -6,6 +6,8 @@ metadata:
   annotations:
     github.com/project-slug: kruzer-platform/kruzer-platform
     backstage.io/techdocs-ref: dir:.
+    # The root app (app of apps) deploys everything this repo defines.
+    argocd/app-name: root
 spec:
   type: infrastructure
   lifecycle: experimental
