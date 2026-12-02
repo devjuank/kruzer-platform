@@ -35,10 +35,10 @@ D1–D3 came from a clash between the spec and how GitHub works on a free person
 |---|---|---|---|
 | D1 | **Protecting `main`** | Branch protection and rulesets are not available on private repos of a free personal account (`403 Upgrade to GitHub Pro`). | **Approved: organization `kruzer-platform` (Free plan), public platform repos.** Rulesets are free on public repos, so `scripts/protect-main.sh` applies the same ruleset to `kruzer-platform` and `kruzer-portal` (§10). No GitHub Pro. The history was already treated as public (gitleaks since the first commit). Juank created the org and transferred `kruzer-platform` on 2026-12-01; T0b makes the platform follow the new URL. A `pre-push` hook that refuses `main` is added as a local safety net. |
 | D2 | **Who creates the service repos** | A GitHub App installation token cannot create repos in a personal account. It can in an organization. | **Approved: the `kruzer` GitHub App, owned by and installed on the org (all repositories), creates the service repos** with the scaffolder's built-in `publish:github`. No fine-grained PAT. Permissions in §7. |
-| D3 | **Callback URL of the OAuth App** | The portal URL is `portal.<VM-IP>.nip.io`, and the IP changes when the VM is recreated. An OAuth App has one callback URL. | **Approved**: register the callback as `http://nip.io/api/auth/github/handler/frame`. GitHub accepts a `redirect_uri` whose host is a **subdomain** of the callback host and whose path is a sub-path, so it works for any IP. Trade-off: any `*.nip.io` page could receive an auth *code*, useless without the client secret. Local only; EKS has a real domain. Confirmed in T1. Fallback: a documented manual step after recreating the VM. |
+| D3 | **Callback URL of the OAuth App** | The portal URL is `portal.<VM-IP>.nip.io`, and the IP changes when the VM is recreated. An OAuth App has one callback URL. | **Approved fallback (T1 ✘ on the `http://nip.io` callback)**: the OAuth App's callback is `http://portal.<VM-IP>.nip.io/api/auth/github/handler/frame`. When `make up` sees that the IP changed since the last run (it keeps the last one in `~/.kruzer/<env>/`), it prints the exact callback URL to paste in the OAuth App settings. This is the only manual step after the one-time setup, and only when the VM is recreated with a new IP. GitHub has no API to update an OAuth App, so it cannot be automated. Local only: EKS has a real, stable domain. |
 | D4 | **Deployment of created services** | See §6. | **Approved**: ApplicationSet with the SCM Provider generator (GitHub, repos with the `kruzer-service` topic, App credentials) in `kruzer-platform`. The manifests live in the service repo (`deploy/base` + `deploy/overlays/<env>`, kustomize; see §6.1). The service's CI pushes the image `:<sha>` and then commits the new tag to `deploy/overlays/local/kustomization.yaml` (`[skip ci]`). Consequence: in phase 1 the generated repos do not protect `main` (the CI bot commits to it). Revisit in phase 2, when agents open PRs: org rulesets with a bypass actor make it possible on public repos. |
 | D5 | **Credential of the `kruzer-platform` repo** | Argo CD needs it to read `kruzer-platform` **before** ESO and OpenBao exist. | **Approved**: keep the deploy key for `kruzer-platform` (it moved with the repo). The App is only for the service repos, through an ExternalSecret (`repo-creds` for `https://github.com/<org>/`). No bootstrap chicken-and-egg, and `make up` stays idempotent. The repo is public now, so the key is not strictly needed to read it; keeping it costs nothing and covers a future private repo. |
-| D6 | **GHCR pull secret** | Images of public repos need no credentials. Private service repos produce private images. | **Approved**: **public images need no pull secret** (the portal and public services). For private services, T1 checks whether a token of the App can pull org packages (ESO `GithubAccessToken` generator). If not, a **classic PAT with only `read:packages`**, loaded into OpenBao (`platform/registry/ghcr-pull`). Either way a `ClusterExternalSecret` creates `ghcr-pull` in namespaces labelled `kruzer.io/registry-pull=true`, and only private services reference it. |
+| D6 | **GHCR pull secret** | T1: GHCR creates every org package as **private**, even from a public repo, and the App's token cannot pull them (403 with `packages: read`). | **Approved (2026-12-01, after T1): a pull secret in every namespace.** A **classic PAT of Juank with only `read:packages`**, loaded into OpenBao (`platform/registry/ghcr-pull`). A `ClusterExternalSecret` creates `ghcr-pull` in every namespace labelled `kruzer.io/registry-pull=true`: `backstage` and every service, public or private. The template always renders `imagePullSecrets`. Trade-off: the cluster holds a read-only token tied to Juank's user; a machine user or a GitHub App flow can replace it later. |
 | D7 | **Secrets of the services vs. the platform** | With one `ClusterSecretStore` and a policy that also reads `services/*`, a service namespace could read `platform/backstage/github-app`. In phase 2 agents will write service manifests. | **Approved: two stores with the same backend**, with separate OpenBao roles and policies: `platform-secrets` (policy `platform/*`, only namespaces without the `kruzer.io/service` label) and `service-secrets` (policy `services/*`, only namespaces with that label), using ESO's `conditions.namespaceSelector`. |
 | D8 | **MCP authentication** | The spec asks for a static external access token. Backstage 1.57 also supports CIMD (OAuth for MCP clients). | **Approved: static MCP token for v1**, generated by the platform into OpenBao (`platform/backstage/mcp-token`), restricted with `accessRestrictions`, read by Claude Code through a `headersHelper` script that fetches it from the cluster: never stored on disk, never printed (§8). **CIMD/OAuth in phase 4**, with Keycloak. |
 | D9 | **E2E in `make verify`** | Creating a service on every `make verify` creates a repo, an image and a namespace (~5 min, GitHub API quota). | **Approved**: `make verify` runs the fast checks. `make verify-e2e` runs create → `Synced`/`Healthy` → ingress → metrics → MCP → cleanup. Acceptance (T24) runs both. |
@@ -133,8 +133,8 @@ env: local                     # already exists (phase 0)
 cluster:
   name: kruzer-local           # new: the `cluster` label (EKS: kruzer-prod, kruzer-staging)
 github:
-  owner: kruzer-platform       # the organization (D1); T0b already points repo.url to it
-registry: ghcr.io/kruzer-platform
+  owner: kruzer-platform       # the organization (D1); written only here
+registry: ghcr.io              # images: <registry>/<github.owner>/<name>
 repo:
   name: kruzer-platform        # url derived: git@github.com:<owner>/<name>.git
   revision: main
@@ -147,7 +147,7 @@ components:
   services:      { enabled: true, topic: kruzer-service }
 ```
 
-- `bootstrap.sh` derives `repo.url` from `github.owner` + `repo.name`. A lint check fails if the owner literal appears elsewhere in `kruzer-platform`.
+- `repo.url` no longer exists: the URL is derived from `github.owner` + `repo.name` in one place per language (`apps.repoURL` in `apps/templates/_helpers.tpl`, `platform_repo_url` in `scripts/lib.sh`). A lint check fails if code or config (`apps/`, `bootstrap/`, `platform/`, `scripts/`, `infra/`, `clusters/`, `Makefile`, `.github/`) writes the owner in a `github.com` or `ghcr.io` reference. Docs and specs may mention it: the org and this repo share the name `kruzer-platform`, so a plain grep of the name would be meaningless.
 - In `kruzer-portal` the owner arrives as an env var (`KRUZER_GITHUB_OWNER`), set by the Argo CD app from the same values. The template receives it from config, not from a hardcoded string.
 - The domain keeps coming from the infra contract. Backstage gets `portal.<domain>` and the Argo CD / Grafana / OpenBao base URLs from the Application's values.
 
@@ -232,13 +232,13 @@ No webhooks in this phase (catalog discovery polls every 5 min). Events can come
 |---|---|---|
 | `platform/backstage/github-oauth` | client id + secret of the OAuth App | `make secret-load` (Juank) |
 | `platform/backstage/github-app` | app id, private key | `make secret-load` |
-| `platform/registry/ghcr-pull` | classic PAT `read:packages`, only if T1 shows the App cannot pull (D6) | `make secret-load` |
+| `platform/registry/ghcr-pull` | classic PAT `read:packages` (D6) | `make secret-load` |
 | `platform/backstage/postgres` | user + password for CNPG | generated by `openbao-init.sh` (seed) |
 | `platform/backstage/mcp-token` | static MCP token | generated (seed) |
 | `platform/backstage/argocd-token` | read-only Argo CD token | generated by `argocd-backstage-token.sh` |
 | `platform/argocd/github-app` | same App, as Argo CD `repo-creds` | `make secret-load` writes both paths |
 
-**`make secret-load NAME=<name> [FILE=path]`** reads from a file or stdin and writes to the allow-listed path. Same pattern as `docs/secrets.md` (token and value through stdin to the pod, `-` as the value). It never echoes, and it refuses unknown names. The one-time creation of the OAuth App, the GitHub App and (if needed, D6) the `read:packages` PAT is documented step by step in `docs/getting-started.md`. These are the only manual steps (criterion 1).
+**`make secret-load NAME=<name> [FILE=path]`** reads from a file or stdin and writes to the allow-listed path. Same pattern as `docs/secrets.md` (token and value through stdin to the pod, `-` as the value). It never echoes, and it refuses unknown names. The one-time creation of the OAuth App, the GitHub App and the `read:packages` PAT is documented step by step in `docs/getting-started.md`. These are the only manual steps (criterion 1).
 
 **Surviving `make down`**: OpenBao is recreated with the VM, so the provided values would be lost. `make secret-load` also keeps a copy in `~/.kruzer/secrets/<name>` (600, outside the repo, like the deploy key and the unseal keys; CLAUDE.md rule 7), and `openbao-init.sh` re-seeds any missing path from there. `make down` keeps `~/.kruzer/secrets/`. So `make up` from scratch needs no manual step after the one-time setup (criterion 1).
 
@@ -282,7 +282,7 @@ No webhooks in this phase (catalog discovery polls every 5 min). Events can come
 
 **Parameters**: `name` (DNS-1123, unique: checked against the catalog), `description`, `owner` (default `group:platform`), `visibility` (`public` | `private`, default **`public`**), `withMcp` (boolean, default false).
 
-**Visibility trade-off**, documented in the template's description and in `kruzer-portal/docs/templates/go-service.md`: on the org's Free plan, **private repos cannot protect `main`** (rulesets need the Team plan) and **have a limited quota of Actions minutes**, while public repos have both for free. A private service also needs the `ghcr-pull` secret (D6). Moving to the Team plan is the path if private repos ever need `main` protection.
+**Visibility trade-off**, documented in the template's description and in `kruzer-portal/docs/templates/go-service.md`: on the org's Free plan, **private repos cannot protect `main`** (rulesets need the Team plan) and **have a limited quota of Actions minutes**, while public repos have both for free. Both visibilities use the `ghcr-pull` secret (D6). Moving to the Team plan is the path if private repos ever need `main` protection.
 
 **Steps**: `fetch:template` (skeleton) → `publish:github` (built-in, App credentials, `repoVisibility` from the parameter, topic `kruzer-service`, default branch `main`) → `catalog:register` → output links (repo, catalog entity, Argo CD app).
 
@@ -303,7 +303,7 @@ deploy/base/                  # kustomize: Deployment, Service, Ingress, Service
                               #   pod: runAsNonRoot, readOnlyRootFilesystem, no privilege escalation,
                               #   drop ALL caps, seccomp RuntimeDefault, automountServiceAccountToken: false,
                               #   requests/limits, probes on /healthz and /readyz,
-                              #   imagePullSecrets ghcr-pull only when visibility is private
+                              #   imagePullSecrets ghcr-pull (always, D6)
 deploy/overlays/local/        # the only overlay in phase 1: image tag + local sizing (§6.1)
 AGENTS.md                     # commands, conventions, verification, base security rules
 catalog-info.yaml             # Component (owner, system kruzer, tag go), kubernetes-id, argocd/app-name, techdocs-ref
@@ -354,9 +354,9 @@ Argo CD ships a health check for the CNPG `Cluster`, so wave 2 really waits for 
 - Postgres persistence (criterion 11): a marker row written by `verify` survives a deletion of the Backstage pod.
 - Images and charts pinned; gitleaks on the history; CI green on the commit Argo CD runs (as in phase 0).
 
-**`make verify-e2e`** (D9): `create_service` dry run → real run (name `e2e-<timestamp>`) → repo with every file in scope, public by default (including `deploy/base` and `deploy/overlays/local`, criterion 17) → the Application's path is `deploy/overlays/local` → CI green (`gh run watch`) → image in GHCR → app `Synced`/`Healthy` → ingress `/hello` 200 → Prometheus target `up` → catalog entity with Kubernetes and Argo CD data → a commit to `main` deploys the new SHA (criterion 6) → cleanup (repo, package, namespace). It needs `gh` with the `delete_repo` and `delete:packages` scopes, which the script checks first. `VISIBILITY=private` runs the same flow for a private service (pull secret).
+**`make verify-e2e`** (D9): `create_service` dry run → real run (name `e2e-<timestamp>`) → repo with every file in scope, public by default (including `deploy/base` and `deploy/overlays/local`, criterion 17) → the Application's path is `deploy/overlays/local` → CI green (`gh run watch`) → image in GHCR → app `Synced`/`Healthy` → ingress `/hello` 200 → Prometheus target `up` → catalog entity with Kubernetes and Argo CD data → a commit to `main` deploys the new SHA (criterion 6) → cleanup (repo, package, namespace). It needs `gh` with the `delete_repo` and `delete:packages` scopes, which the script checks first. `VISIBILITY=private` runs the same flow for a private service.
 
-**CI of `kruzer-portal`**: `yarn tsc`, `yarn lint:all`, `yarn test:all`, template test, gitleaks (full history), and the image build (multi-arch; push only on `main`). GitHub-hosted runners, `contents: read` except `packages: write` in the push job. The `kruzer-portal` image is public (no pull secret), no `pull_request_target`.
+**CI of `kruzer-portal`**: `yarn tsc`, `yarn lint:all`, `yarn test:all`, template test, gitleaks (full history), and the image build (multi-arch; push only on `main`). GitHub-hosted runners, `contents: read` except `packages: write` in the push job. The `kruzer-portal` image is private in GHCR like every org package; the cluster pulls it with `ghcr-pull` (D6), no `pull_request_target`.
 
 ---
 
@@ -368,7 +368,7 @@ Estimated: Backstage ~600–900 Mi, CNPG operator ~100 Mi, Postgres ~150–250 M
 
 ## 14. Risks
 
-- **The remaining GitHub assumptions (D3, D6)** are confirmed in T1, before any code depends on them. If one fails, I stop and ask.
+- **GitHub assumptions**: checked in T1 (§15). D3 and D6 failed and were resolved with the approved fallback (D3) and Juank's decision (D6).
 - **Public repos**: whatever is pushed is world-readable at once, including PR branches. gitleaks in the pre-commit hook and in CI is the gate. A leak means rotating the secret immediately (CLAUDE.md, rule 8).
 - **The Backstage image is heavy** (Node + mkdocs): multi-arch builds on GitHub runners can take 15+ min. Mitigation: build arm64 natively on `ubuntu-24.04-arm` runners and merge the manifest.
 - **Unprotected `main` in the generated repos** (D4): acceptable with one human user. It must be solved before agents write to them (phase 2).
@@ -383,3 +383,20 @@ Estimated: Backstage ~600–900 Mi, CNPG operator ~100 Mi, Postgres ~150–250 M
 Filled in as the tasks run (same format as phase 0 §14).
 
 - **2026-12-01, before T0**: Juank created the org `kruzer-platform` and transferred the repo himself (it is public; the read-only deploy key moved with it). T0b only makes the platform follow the new URL.
+
+**T1 — GitHub and Backstage assumptions** (2026-12-01; App `kruzer-platform-app`, App ID 6016921, installation 188055280; throwaway repos `t1-probe-public` and `t1-probe-private`):
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | An installation token of the App creates a public and a private repo in the org, pushes a first commit with `.github/workflows/ci.yml` and sets the `kruzer-service` topic (D2, §7) | ✔ | Both repos created with the requested visibility; the workflow file is in the repo; topics `["kruzer-service"]`. Installation permissions: administration write, contents write, workflows write, metadata read, packages read |
+| 2 | The OAuth App accepts `redirect_uri=http://portal.<IP>.nip.io/api/auth/github/handler/frame` with the callback `http://nip.io/api/auth/github/handler/frame` (D3) | pending | GitHub only validates the `redirect_uri` after sign-in: anonymous requests all get the same login redirect, including a control URL that must fail. Needs a signed-in browser check |
+| 3a | An image pushed by Actions (`GITHUB_TOKEN`) from a **public** repo of the org is public | **✘** | Anonymous pull refused (no registry token issued), with and without the `org.opencontainers.image.source` label linking it to the repo. GHCR creates org packages as private |
+| 3b | An installation token of the App pulls a private org package (D6) | **✘** | The App has `packages: read`; GHCR issues a registry token, but the manifest request returns 403, for both images |
+| 4 | The actions registry accepts `snake_case` action names (§8) | ✔ | Backstage v1.57.4: `DefaultActionsRegistryService.register` only builds the id `<pluginId>:<name>`, with no name validation; `McpService.getToolName` returns `action.name` when `namespacedToolNames` is false |
+| 5 | Claude Code runs a `headersHelper` for an HTTP MCP server (D8) | ✔ | Claude Code 2.1.334, server at user scope: the test listener received `Authorization: Bearer <dummy>` produced by the helper. Docs (code.claude.com/docs/en/mcp): the helper runs on each connection, in a shell, 10 s timeout; at local or project scope only after the folder's trust dialog, so `make mcp-setup` registers it at **user** scope |
+
+**Check 2 in a signed-in browser (Juank)**: ✘. Both the portal URL and the control URL show "The redirect_uri is not associated with this application". GitHub does not treat `portal.<IP>.nip.io` as a subdomain of `nip.io` (most likely because `nip.io` is on the public suffix list). D3 falls back to its approved alternative.
+
+**Consequence of 3a and 3b**: "public images need no pull secret" is false for new packages, and the App cannot replace the `read:packages` PAT. Juank chose option A: `ghcr-pull` in every namespace (D6 updated).
+
+**T2 — deviation**: `registry` holds only the host (`ghcr.io`), not `ghcr.io/<owner>` as the first draft of §5 showed. GHCR always namespaces images by owner, so writing the owner there would repeat it; image names are `<registry>/<github.owner>/<name>`.

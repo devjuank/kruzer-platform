@@ -20,9 +20,8 @@ DOMAIN="$(cluster_cfg '.domain')"
 INGRESS_IP="$(cluster_cfg '.ingressIP // ""')"
 REVISION="$(values_cfg '.repo.revision')"
 
-REPO_URL="$(values_cfg '.repo.url')"
-# git@github.com:<owner>/<repo>.git → <owner>/<repo>
-REPO_SLUG="$(sed -E 's#^git@github\.com:##; s#\.git$##' <<<"$REPO_URL")"
+REPO_URL="$(platform_repo_url)"     # derived from github.owner + repo.name
+REPO_SLUG="$(platform_repo_slug)"
 DEPLOY_KEY="$KRUZER_HOME/deploy-key"
 DEPLOY_KEY_TITLE="kruzer-argocd (read-only)"
 

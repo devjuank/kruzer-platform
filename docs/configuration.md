@@ -68,7 +68,9 @@ Every change to the cluster goes through Git: **commit and push to `main`**, and
 | A chart version, enabling or disabling a component | `clusters/local/values.yaml` |
 | A component's values (every environment) | `platform/<component>/values.yaml` |
 | A component's values only locally | `clusters/local/overrides/<component>.yaml` |
-| Owner or branch of the repo Argo CD follows | `clusters/local/values.yaml` → `repo` |
+| GitHub organization (repo owner) | `clusters/local/values.yaml` → `github.owner` (the only place it is written; repo URLs and image names are derived from it) |
+| Name or branch of the repo Argo CD follows | `clusters/local/values.yaml` → `repo` |
+| Image registry | `clusters/local/values.yaml` → `registry` |
 
 For a one-off test, the infra variables can be overridden when creating the VM (for example, `make up VM_MEMORY=8G`).
 
@@ -78,7 +80,8 @@ For a one-off test, the infra variables can be overridden when creating the VM (
   - validates the YAML and the scripts (shellcheck);
   - requires pinned versions, including the images the charts bring;
   - renders what Argo CD would apply and validates it with kubeconform;
-  - checks that the platform layer has nothing RKE2-specific.
+  - checks that the platform layer has nothing RKE2-specific;
+  - checks that code and config never write the GitHub owner (it comes from `github.owner`).
 - `make scan`: gitleaks over the whole history and the working tree.
 - The pre-commit hook (`make hooks`) runs gitleaks on what is about to be committed.
 

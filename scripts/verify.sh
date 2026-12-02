@@ -26,8 +26,7 @@ export KUBECONFIG="$KUBECONFIG_FILE"
 PROVIDER="$(cluster_cfg '.provider')"
 DOMAIN="$(cluster_cfg '.domain')"
 INGRESS_IP="$(cluster_cfg '.ingressIP // ""')"
-REPO_URL="$(values_cfg '.repo.url')"
-REPO_SLUG="$(sed -E 's#^git@github\.com:##; s#\.git$##' <<<"$REPO_URL")"
+REPO_SLUG="$(platform_repo_slug)"
 REVISION="$(values_cfg '.repo.revision')"
 
 failed=0
@@ -255,6 +254,25 @@ if [ "$(values_cfg '.components.monitoring.enabled')" = true ]; then
     [ "$(grafana_api /api/admin/settings | jq -r '.users.default_theme')" = "$want" ]
   }
   prom_ready()     { [ "$(http_code prometheus /-/ready)" = 200 ]; }
+  prom_api() {
+    local path=$1 resolve=()
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "prometheus.$DOMAIN:80:$INGRESS_IP")
+    curl -sf --max-time 10 ${resolve[@]+"${resolve[@]}"} "http://prometheus.$DOMAIN$path"
+  }
+  # Criterion 16 (D11): every scraped series carries env and cluster from values.yaml.
+  ENV_LABEL="$(values_cfg '.env')"
+  CLUSTER_LABEL="$(values_cfg '.cluster.name')"
+  prom_count() { prom_api "/api/v1/query?query=$(jq -rn --arg q "$1" '$q|@uri')" | jq -r '.data.result[0].value[1] // "0"'; }
+  env_labels() {
+    local all labelled
+    all="$(prom_count 'count(up)')"
+    labelled="$(prom_count "count(up{env=\"$ENV_LABEL\",cluster=\"$CLUSTER_LABEL\"})")"
+    [ "$all" -gt 0 ] && [ "$all" = "$labelled" ]
+  }
+  external_labels() {
+    prom_api /api/v1/status/config | jq -r '.data.yaml' \
+      | yq -e ".global.external_labels.env == \"$ENV_LABEL\" and .global.external_labels.cluster == \"$CLUSTER_LABEL\""
+  }
   am_ready()       { [ "$(http_code alertmanager /-/ready)" = 200 ]; }
 
   echo "Observability (Prometheus, Grafana, Alertmanager)"
@@ -264,6 +282,8 @@ if [ "$(values_cfg '.components.monitoring.enabled')" = true ]; then
   check "Prometheus datasource returns data" grafana_data 24
   check "Grafana runs the value in Git (users.default_theme)" grafana_git 6
   check "Prometheus ready (http://prometheus.$DOMAIN/)" prom_ready 12
+  check "every scraped series carries env=$ENV_LABEL and cluster=$CLUSTER_LABEL" env_labels 24
+  check "Prometheus external labels are env=$ENV_LABEL and cluster=$CLUSTER_LABEL" external_labels 12
   check "Alertmanager ready (http://alertmanager.$DOMAIN/)" am_ready 12
 fi
 

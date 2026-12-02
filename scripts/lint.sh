@@ -131,6 +131,32 @@ else
   pass "platform layer is provider-agnostic"
 fi
 
+# --- 6. Configuration in one place: the GitHub owner (plan §5) ------------------
+# Code and config never write the owner in a GitHub or GHCR reference: they derive it from
+# github.owner in clusters/<env>/values.yaml. Docs and specs may mention it.
+owner_ok=1
+for env_dir in clusters/*/; do
+  owner="$(yq -r '.github.owner // ""' "$env_dir/values.yaml" 2>/dev/null)"
+  [ -n "$owner" ] || { fail "$env_dir/values.yaml: github.owner is missing"; owner_ok=0; continue; }
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case "$f" in clusters/*/values.yaml) continue ;; esac
+    if grep -nE "(github\.com[:/]|ghcr\.io/)$owner/" "$f"; then
+      fail "$f writes the owner '$owner' (derive it from github.owner)"; owner_ok=0
+    fi
+  done < <(repo_files apps bootstrap platform scripts infra clusters Makefile .github .githooks)
+done
+[ "$owner_ok" = 1 ] && pass "repo owner only in clusters/<env>/values.yaml (github.owner)"
+
+# --- 7. Environment identity: every environment names itself (plan §5.1) --------
+ident_ok=1
+for env_dir in clusters/*/; do
+  for key in .env .cluster.name; do
+    [ -n "$(yq -r "$key // \"\"" "$env_dir/values.yaml")" ] || { fail "$env_dir/values.yaml: $key is missing"; ident_ok=0; }
+  done
+done
+[ "$ident_ok" = 1 ] && pass "every environment defines env and cluster.name"
+
 echo
 if ((failed)); then echo "lint FAILED"; exit 1; fi
 echo "lint OK"

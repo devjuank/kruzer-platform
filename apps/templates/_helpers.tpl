@@ -18,9 +18,14 @@ valueFiles:
 ignoreMissingValueFiles: true
 {{- end -}}
 
+{{/* This repo's URL, derived from github.owner + repo.name (same rule as scripts/lib.sh). */}}
+{{- define "apps.repoURL" -}}
+git@github.com:{{ required "github.owner is required" .Values.github.owner }}/{{ required "repo.name is required" .Values.repo.name }}.git
+{{- end -}}
+
 {{/* Second source: this repo, referenced as $values by the chart source. */}}
 {{- define "apps.valuesSource" -}}
-- repoURL: {{ .Values.repo.url }}
+- repoURL: {{ include "apps.repoURL" . }}
   targetRevision: {{ .Values.repo.revision }}
   ref: values
 {{- end -}}

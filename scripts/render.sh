@@ -34,7 +34,7 @@ for env_dir in clusters/*/; do
   env="$(basename "$env_dir")"
   values="$env_dir/values.yaml"
   [ -f "$values" ] || continue
-  repo_url="$(yq -r '.repo.url' "$values")"
+  repo_url="$(platform_repo_url "$values")"
 
   echo "# ---- env=$env: root chart" >&2
   root="$work/root-$env.yaml"

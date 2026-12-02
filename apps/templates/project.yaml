@@ -10,7 +10,7 @@ metadata:
 spec:
   description: Kruzer platform components (kruzer-platform repo)
   sourceRepos:
-    - {{ .Values.repo.url }}
+    - {{ include "apps.repoURL" . }}
     {{- range $name, $c := .Values.components }}
     {{- if and $c.enabled $c.repo }}
     - {{ $c.repo }}
