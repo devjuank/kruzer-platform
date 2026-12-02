@@ -91,6 +91,7 @@ urls: ## Print the URLs of the platform UIs of ENV
 	echo "  Prometheus:   http://prometheus.$$d/"; \
 	echo "  Alertmanager: http://alertmanager.$$d/"; \
 	echo "  OpenBao:      http://bao.$$d/ui/        root token: make openbao-token"; \
+	echo "  Portal:       http://portal.$$d/        sign-in with GitHub (from T14)"; \
 	echo ""; \
 	echo "  GitHub sign-in callback (OAuth App): http://portal.$$d/api/auth/github/handler/frame"; \
 	echo ""

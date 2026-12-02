@@ -1,0 +1,5 @@
+apiVersion: v2
+name: backstage-resources
+description: The portal's own resources next to the Backstage chart (secrets, Postgres, RBAC)
+type: application
+version: 0.1.0

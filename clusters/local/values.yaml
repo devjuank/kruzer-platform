@@ -74,3 +74,15 @@ components:
     enabled: true
   registryPull:
     enabled: true
+  backstage:
+    enabled: true
+    repo: https://backstage.github.io/charts
+    chart: backstage
+    version: 2.12.0
+    # The portal image: <registry>/<github.owner>/<repository>:<tag>, built by
+    # kruzer-portal's CI. A new version reaches the cluster by bumping the tag (D10).
+    image:
+      repository: kruzer-portal
+      tag: cd49dea5a7613fb87e85c9ae54686bd27472ca85
+    # Postgres of the portal, managed by CloudNativePG (dated tag: immutable).
+    postgresImage: ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-minimal-trixie

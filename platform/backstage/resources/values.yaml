@@ -1,0 +1,9 @@
+# Injected by apps/templates/backstage.yaml from clusters/<env>/values.yaml.
+postgresImage: ""
+
+postgres:
+  instances: 1          # one is enough locally; more replicas per environment later
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }

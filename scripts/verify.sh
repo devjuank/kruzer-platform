@@ -317,6 +317,56 @@ if [ "$(values_cfg '.components.registryPull.enabled')" = true ]; then
   kubectl delete namespace "$RP_PLATFORM" "$RP_SERVICE" --wait=false >/dev/null 2>&1 || true
 fi
 
+# --- The portal: Backstage + its Postgres (phase 1, T10 and T12; criterion 11) --------
+if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
+  BS_NS=backstage
+  BS_IMAGE="$(values_cfg '.registry')/$(values_cfg '.github.owner')/$(values_cfg '.components.backstage.image.repository'):$(values_cfg '.components.backstage.image.tag')"
+  bs_app_ok()   { [ "$(app_status backstage)" = Synced/Healthy ]; }
+  bs_db_ok()    { kubectl -n "$BS_NS" get cluster portal-db -o json | jq -e '.status.phase == "Cluster in healthy state"'; }
+  bs_secrets()  {
+    for es in portal-db-credentials backstage-secrets; do
+      kubectl -n "$BS_NS" get externalsecret "$es" -o json | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' || return 1
+    done
+  }
+  bs_ready()    { kubectl -n "$BS_NS" rollout status deploy/backstage --timeout=5s; }
+  bs_image()    { [ "$(kubectl -n "$BS_NS" get deploy backstage -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$BS_IMAGE" ]; }
+  bs_health()   { [ "$(http_code portal /healthcheck)" = 200 ]; }
+  # The read-only Argo CD token (T10): it lists applications and may not sync one.
+  # It goes from the Secret into curl's config through stdin, never on a command line.
+  argocd_with_token() {
+    local method=$1 path=$2 resolve=()
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "argocd.$DOMAIN:80:$INGRESS_IP")
+    kubectl -n "$BS_NS" get secret backstage-secrets -o jsonpath='{.data.ARGOCD_TOKEN}' | base64 -d \
+      | xargs -0 printf 'header = "Authorization: Bearer %s"\n' \
+      | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - -X "$method" ${resolve[@]+"${resolve[@]}"} "http://argocd.$DOMAIN/api/v1$path"
+  }
+  bs_token_reads()   { [ "$(argocd_with_token GET /applications)" = 200 ]; }
+  bs_token_no_sync() { [ "$(argocd_with_token POST /applications/backstage/sync)" = 403 ]; }
+
+  # Criterion 11: data in the portal's Postgres survives a restart of the Backstage pod.
+  # A marker row is written, the pod is deleted, and the row must still be there.
+  psql_portal() { kubectl -n "$BS_NS" exec portal-db-1 -c postgres -- psql -d backstage -tAc "$1"; }
+  BS_MARK="verify-$(openssl rand -hex 4)"
+  bs_persist() {
+    psql_portal "CREATE TABLE IF NOT EXISTS kruzer_verify (id text PRIMARY KEY, at timestamptz DEFAULT now()); INSERT INTO kruzer_verify (id) VALUES ('$BS_MARK');" >/dev/null || return 1
+    kubectl -n "$BS_NS" delete pod -l app.kubernetes.io/component=backstage --wait=true >/dev/null || return 1
+    kubectl -n "$BS_NS" rollout status deploy/backstage --timeout=180s >/dev/null || return 1
+    [ "$(psql_portal "SELECT count(*) FROM kruzer_verify WHERE id = '$BS_MARK'")" = 1 ] || return 1
+    psql_portal "DELETE FROM kruzer_verify WHERE id = '$BS_MARK'" >/dev/null
+  }
+
+  echo "Portal (Backstage)"
+  check "app Synced and Healthy" bs_app_ok 24
+  check "Postgres portal-db healthy (CloudNativePG)" bs_db_ok 24
+  check "secrets synced from the backend (portal-db-credentials, backstage-secrets)" bs_secrets 12
+  check "Backstage ready" bs_ready 24
+  check "runs the image pinned in values.yaml ($BS_IMAGE)" bs_image
+  check "portal answers through the ingress (http://portal.$DOMAIN/healthcheck)" bs_health 24
+  check "Argo CD token of the portal can read applications" bs_token_reads 6
+  check "Argo CD token of the portal cannot sync (read-only)" bs_token_no_sync 6
+  check "Postgres data survives a restart of the Backstage pod (criterion 11)" bs_persist
+fi
+
 # --- External Secrets end to end (T14, acceptance criterion 7) ----------------------
 # Writes a new random value to the demo path in the backend and checks that it reaches
 # the Kubernetes Secret. Values are compared by hash and never printed.

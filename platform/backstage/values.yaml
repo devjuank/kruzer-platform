@@ -1,0 +1,41 @@
+# Backstage (the portal), common values for every environment (plan §8, T12).
+# Image, ingress host and environment variables come from apps/templates/backstage.yaml
+# (they depend on clusters/<env>/values.yaml and the infra contract).
+
+backstage:
+  image:
+    pullSecrets: [ghcr-pull]          # private org image (plan D6)
+  # The image's production config only holds ${ENV} references (kruzer-portal).
+  args: ["--config", "app-config.yaml", "--config", "app-config.production.yaml"]
+  # Generated or provided values, from OpenBao through ExternalSecret backstage-secrets.
+  extraEnvVarsSecrets: [backstage-secrets]
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities: { drop: [ALL] }
+  # Backstage takes ~15 s to start; give the first start some margin.
+  startupProbe:
+    httpGet: { path: /.backstage/health/v1/liveness, port: 7007, scheme: HTTP }
+    periodSeconds: 5
+    failureThreshold: 36
+
+# Its own service account: the Kubernetes plugin reads the cluster with it (read-only).
+serviceAccount:
+  create: true
+  name: backstage
+
+ingress:
+  enabled: true
+  className: traefik
+
+# Postgres is a CloudNativePG Cluster (platform/backstage/resources), never the chart's.
+postgresql:
+  enabled: false
