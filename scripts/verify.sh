@@ -332,6 +332,13 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
   bs_ready()    { kubectl -n "$BS_NS" rollout status deploy/backstage --timeout=5s; }
   bs_image()    { [ "$(kubectl -n "$BS_NS" get deploy backstage -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$BS_IMAGE" ]; }
   bs_health()   { [ "$(http_code portal /healthcheck)" = 200 ]; }
+  # Over plain HTTP the CSP must not ask the browser to upgrade requests to HTTPS: with
+  # it, every script fails on the self-signed certificate and the page is black.
+  bs_csp_http() {
+    local resolve=()
+    [ -n "$INGRESS_IP" ] && resolve=(--resolve "portal.$DOMAIN:80:$INGRESS_IP")
+    ! curl -sI --max-time 10 ${resolve[@]+"${resolve[@]}"} "http://portal.$DOMAIN/" | grep -i '^content-security-policy' | grep -q 'upgrade-insecure-requests'
+  }
   # The read-only Argo CD token (T10): it lists applications and may not sync one.
   # It goes from the Secret into curl's config through stdin, never on a command line.
   argocd_with_token() {
@@ -407,6 +414,7 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
   check "Backstage ready" bs_ready 24
   check "runs the image pinned in values.yaml ($BS_IMAGE)" bs_image
   check "portal answers through the ingress (http://portal.$DOMAIN/healthcheck)" bs_health 24
+  check "the portal's CSP does not upgrade HTTP requests to HTTPS (no TLS here)" bs_csp_http 24
   check "Argo CD token of the portal can read applications" bs_token_reads 6
   check "Argo CD token of the portal cannot sync (read-only)" bs_token_no_sync 6
   check "Postgres data survives a restart of the Backstage pod (criterion 11)" bs_persist

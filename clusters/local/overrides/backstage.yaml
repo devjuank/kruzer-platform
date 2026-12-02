@@ -1,0 +1,11 @@
+# Backstage, local environment only.
+backstage:
+  # Extra config, appended by the chart as the last --config (highest precedence).
+  appConfig:
+    backend:
+      csp:
+        # Locally the portal is plain HTTP (TLS is out of scope until EKS). Backstage's
+        # default CSP has upgrade-insecure-requests, which makes the browser load every
+        # script over HTTPS: they fail on Traefik's self-signed certificate and the page
+        # stays black. Environments with TLS keep the directive (no override there).
+        upgrade-insecure-requests: false
