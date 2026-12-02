@@ -385,12 +385,14 @@ if [ "$(values_cfg '.components.backstage.enabled // false')" = true ]; then
     [[ " $names " == *" kruzer-platform "* && " $names " == *" kruzer-portal "* ]]
   }
   bs_user() { portal_api '/catalog/entities/by-name/user/default/devjuank' | jq -e '.metadata.name == "devjuank"'; }
-  # TechDocs are built on demand: trigger the build, then the metadata must exist.
+  # TechDocs are built on demand: trigger the build, then the metadata and the site's
+  # home page (index.html, where the portal opens the docs) must be served.
   bs_techdocs() {
     local c
     for c in kruzer-platform kruzer-portal; do
       portal_api "/techdocs/sync/default/component/$c" >/dev/null || true
       portal_api "/techdocs/metadata/techdocs/default/component/$c" | jq -e --arg c "$c" '.site_name == $c' || return 1
+      portal_api "/techdocs/static/docs/default/component/$c/index.html" | grep -q "<title>" || return 1
     done
   }
   bs_links() {

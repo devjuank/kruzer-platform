@@ -5,6 +5,8 @@ repo_url: https://github.com/kruzer-platform/kruzer-platform
 edit_uri: edit/main/docs/
 
 nav:
+  # The first page must be index.md: TechDocs opens the site at index.html.
+  - Overview: index.md
   - Getting started: getting-started.md
   - Operations: operations.md
   - Configuration: configuration.md
