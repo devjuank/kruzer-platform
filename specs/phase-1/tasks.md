@@ -25,14 +25,14 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
 ## PR 0b — `kruzer-platform` · `phase-1/org-move`
 
-- [ ] **T0b — Follow the transfer to the org `kruzer-platform`** (D1, D5)
+- [x] **T0b — Follow the transfer to the org `kruzer-platform`** (D1, D5)
   - Done by Juank on 2026-12-01: org created (Free plan), repo transferred, repo public. **Any other transfer or visibility change: ask first.**
   - `git remote set-url origin git@github.com:kruzer-platform/kruzer-platform.git`. Change the owner in `clusters/local/values.yaml` (today inside `repo.url`, the only place it appears; T2 splits it into `github.owner`). Fix any other reference to the old owner (`grep -rn devjuank`, outside the historical phase 0 specs).
   - Verify: `gh api repos/kruzer-platform/kruzer-platform/keys` shows the deploy key, read-only. `make up` → `bootstrap.sh` finds the key on the new slug, and the Argo CD repo secret, the root app and the `platform` AppProject use the new URL. `make verify` green, and `wait-apps.sh` sees the root app on the latest commit **from the new URL**. `make up` twice → no changes. No resource in the cluster mentions the old owner (`kubectl get applications,appprojects,secrets -n argocd -o yaml | grep -c devjuank` → 0; values are not printed). CI green.
 
 ## PR 1 — `kruzer-platform` · `phase-1/foundations`
 
-- [ ] **T1 — Confirm the remaining GitHub and Backstage assumptions** (§2 D2, D3, D6; §8)
+- [x] **T1 — Confirm the remaining GitHub and Backstage assumptions** (§2 D2, D3, D6; §8)
   - Throwaway checks with the real `kruzer` App (created in T4's first step, or a test App with the same permissions), no cluster changes. Results and sources go in `plan.md` §15:
     1. An installation token of the App creates a **public** and a **private** repo in the org, pushes an initial commit with `.github/workflows/*` and sets a topic (D2, §7 permissions).
     2. OAuth App with callback `http://nip.io/api/auth/github/handler/frame` accepts `redirect_uri=http://portal.<IP>.nip.io/api/auth/github/handler/frame` (D3).
@@ -66,8 +66,8 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - Verify: `git push origin HEAD:main` from a test commit → rejected by GitHub (and by the hook). Running the script twice → one ruleset, unchanged. The required check names match the CI jobs.
 
 - [ ] **T4 — One-time GitHub setup and `make secret-load`** (§7)
-  - `scripts/secret-load.sh` + `make secret-load NAME=<name> [FILE=...]` (allow-listed names → paths; value through stdin; never echoed). `docs/getting-started.md`: create, in the org, the OAuth App (callback per D3) and the `kruzer` GitHub App (permissions from `plan.md` §7, installed on the org with all repositories), plus the `read:packages` PAT only if T1 says it is needed (D6); then load them. `docs/secrets.md`: new paths.
-  - Juank creates the Apps (and the PAT, if needed) and loads them (the only manual step of the phase).
+  - `scripts/secret-load.sh` + `make secret-load NAME=<name> [FILE=...]` (allow-listed names → paths; value through stdin; never echoed). `docs/getting-started.md`: create, in the org, the OAuth App (callback `http://portal.<VM-IP>.nip.io/api/auth/github/handler/frame`, D3) and the GitHub App `kruzer-platform-app` (permissions from `plan.md` §7, installed on the org with all repositories), plus the classic `read:packages` PAT (D6); then load them. `make up` remembers the last VM IP and, when it changes, prints the callback URL to update (D3). `docs/secrets.md`: new paths.
+  - Juank creates the Apps and the PAT and loads them (the only manual step of the phase, plus the D3 callback update when the VM IP changes).
   - Verify: each name lands in its path (key names checked, values compared by hash, never shown), and a copy exists in `~/.kruzer/secrets/<name>` (600). After deleting the path in OpenBao, `make up` re-seeds it from that copy. An unknown name is refused. `make secret-load ... | cat` and the shell history hold no value (grep). `make lint` green.
 
 ## PR 2 — `kruzer-platform` · `phase-1/data-and-registry`
@@ -80,8 +80,8 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - Policy `external-secrets-services.hcl` (`services/*`, read), a separate OpenBao role for it, store `service-secrets` (namespaces labelled `kruzer.io/service`), and `platform-secrets` limited to namespaces without that label. `docs/secrets.md` documents `services/<service>/<name>`.
   - Verify: in a namespace labelled as a service, an ExternalSecret on `service-secrets` syncs and one on `platform-secrets` is rejected. `secrets-demo` and Grafana keep working. Both stores `Ready`.
 
-- [ ] **T7 — GHCR pull secret for private services** (§2 D6)
-  - App `registry-pull` (wave 1): `ClusterExternalSecret` → `ghcr-pull` (`kubernetes.io/dockerconfigjson`) in namespaces labelled `kruzer.io/registry-pull=true`. Source per T1: ESO `GithubAccessToken` generator with the App, or the `read:packages` PAT.
+- [ ] **T7 — GHCR pull secret** (§2 D6)
+  - App `registry-pull` (wave 1): `ClusterExternalSecret` → `ghcr-pull` (`kubernetes.io/dockerconfigjson`) in namespaces labelled `kruzer.io/registry-pull=true`, from the `read:packages` PAT (D6; T1 showed the App cannot pull).
   - Verify: a labelled test namespace gets the secret. A test pod pulls a private test image of the org (deleted afterwards). The secret's content is never printed (only its type and keys are checked).
 
 ## PR 3 — `kruzer-portal` · `phase-1/scaffold` (new repo)
@@ -93,7 +93,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
 - [ ] **T9 — Image and publishing**
   - Multi-stage `Dockerfile` (non-root, no secrets, mkdocs-techdocs-core pinned for TechDocs `runIn: local`), `app-config.production.yaml` (every secret is an env var reference). CI job: buildx `linux/arm64` + `linux/amd64` → `ghcr.io/<owner>/kruzer-portal:<sha>` on `main` only. PRs build without pushing.
-  - Verify: the image is in GHCR with both platforms (`docker buildx imagetools inspect`) and is **public** (anonymous pull works). It runs as non-root. `docker history` and the image's env hold no secret values. CI green.
+  - Verify: the image is in GHCR with both platforms (`docker buildx imagetools inspect`) and the cluster can pull it with `ghcr-pull`. It runs as non-root. `docker history` and the image's env hold no secret values. CI green.
 
 ## PR 4 — `kruzer-platform` · `phase-1/portal-deploy`
 
@@ -106,7 +106,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - Verify: `mkdocs build --strict` locally (same pinned version as the image). `make lint` checks the `nav`.
 
 - [ ] **T12 — Backstage deployment** (§8, §11)
-  - App `backstage` (wave 2): ExternalSecrets (OAuth, App, Postgres, MCP token, Argo CD token), CNPG `Cluster` `portal-db` (1 instance, 1 Gi local-path), chart `2.12.0` with the pinned public image (no pull secret), Ingress `portal.<domain>`, service account + read-only `ClusterRole` for the Kubernetes plugin, URLs of Argo CD, Grafana and OpenBao from the domain. `make urls` shows the portal.
+  - App `backstage` (wave 2): ExternalSecrets (OAuth, App, Postgres, MCP token, Argo CD token), CNPG `Cluster` `portal-db` (1 instance, 1 Gi local-path), chart `2.12.0` with the pinned image and `ghcr-pull`, Ingress `portal.<domain>`, service account + read-only `ClusterRole` for the Kubernetes plugin, URLs of Argo CD, Grafana and OpenBao from the domain. `make urls` shows the portal.
   - Verify: app `Synced`/`Healthy`, `/healthcheck` 200 through the ingress, sign-in redirect correct (§12). Criterion 11: marker row → delete the Backstage pod → row still there. New `make verify` checks.
 
 - [ ] **T13 — Capacity** (§13)
@@ -140,7 +140,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
   - Verify: CI green. A deliberate break (a test that fails in the skeleton, an unrendered placeholder, and an image tag in `base`) turns the job red. Revert.
 
 - [ ] **T19 — `template.yaml` and repo creation** (§7, §9, D2)
-  - Parameters (including `visibility`, default `public`), steps with the built-in `publish:github` (App credentials, `repoVisibility`, topic `kruzer-service`), output. `imagePullSecrets` rendered only for private services. `docs/templates/go-service.md` and the template description explain the visibility trade-off (§9). Template registered through the static location.
+  - Parameters (including `visibility`, default `public`), steps with the built-in `publish:github` (App credentials, `repoVisibility`, topic `kruzer-service`), output. `imagePullSecrets: ghcr-pull` always (D6). `docs/templates/go-service.md` and the template description explain the visibility trade-off (§9). Template registered through the static location.
   - Verify: local dry run (`yarn start`, then the template editor's dry run) produces the expected tree for both visibilities. A real run from local `yarn start` creates a public repo in the org with the topic and green CI (deleted afterwards).
 
 ## PR 8 — `kruzer-platform` · `phase-1/service-delivery`
@@ -151,7 +151,7 @@ References: `plan.md` §N and decisions DN (all approved on 2026-12-01). GitHub 
 
 - [ ] **T21 — `services` ApplicationSet** (§6, D4)
   - App `services` (wave 3): AppProject `services` and ApplicationSet (SCM Provider generator, topic filter, `pathsExist: deploy/overlays/<env>` and `path: deploy/overlays/<env>` with `<env>` from the values (D12, §6.1), domain patch, namespace labels). Bump the portal image to PR 7's merge SHA (D10), so the template is live.
-  - Verify: `make lint` renders and validates it, and a test render with `env: prod` points to `deploy/overlays/prod` (environment-aware, criterion 17). A test repo with the topic but **without** `deploy/overlays/local` produces no Application. The first service created from the **UI** (by hand, criterion 4) ends up with green CI, its image in GHCR, `Synced`/`Healthy`, and `/hello` answering through `<name>.<domain>`. In the catalog: pods, Argo CD status and links (criterion 5). Prometheus target `up`. A commit to that repo's `main` deploys the new SHA (criterion 6). A second service with `visibility: private` also deploys (pull secret). Delete both services.
+  - Verify: `make lint` renders and validates it, and a test render with `env: prod` points to `deploy/overlays/prod` (environment-aware, criterion 17). A test repo with the topic but **without** `deploy/overlays/local` produces no Application. The first service created from the **UI** (by hand, criterion 4) ends up with green CI, its image in GHCR, `Synced`/`Healthy`, and `/hello` answering through `<name>.<domain>`. In the catalog: pods, Argo CD status and links (criterion 5). Prometheus target `up`. A commit to that repo's `main` deploys the new SHA (criterion 6). A second service with `visibility: private` also deploys. Delete both services.
 
 ## PR 9 — `kruzer-portal` · `phase-1/mcp`
 
